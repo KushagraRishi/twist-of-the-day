@@ -24,7 +24,7 @@ Turning the same face twice in a row counts as one half turn, the standard "half
 - **Fair scoring** (`src/shared/score.ts`, `src/server/logic.ts`). The server replays the submitted turns on its own copy of the cube and scores what actually happened. Only a player's first finish counts toward crowd stats, the leaderboard and the streak.
 - **Cube engine** (`src/shared/cube.ts`). The 18 face moves are generated from 3D geometry, not hand-typed tables, and the CSS 3D animation uses a rotation that tests prove matches the engine sticker for sticker (`src/shared/view3d.ts`).
 - **Reddit pieces** (`src/server/index.ts`). The Devvit scheduler posts a new twist at 00:01 UTC every day. Redis stores crowd stats, leaderboards (sorted sets) and streaks. Each post gets one pinned scores comment, and shared results go underneath it as replies. Crafted twists become their own posts.
-- **Small and fast**: no game engine. The client is under 50 KB of script (about 18 KB gzipped) plus CSS and bundled fonts.
+- **Small and fast**: no game engine. The client is under 55 KB of script (about 19 KB gzipped) plus CSS and bundled fonts.
 
 ## Tests
 
