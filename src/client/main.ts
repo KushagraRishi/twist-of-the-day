@@ -177,9 +177,10 @@ function startScreen() {
     'p',
     'lede',
     p.kind === 'daily'
-      ? `This cube is exactly <em>${p.par} turns</em> from solved. Find them.`
-      : `u/${p.author} twisted this cube. It is exactly <em>${p.par} turns</em> from solved.`,
+      ? `Fix this cube in exactly <em>${p.par} turns</em>.`
+      : `u/${p.author} twisted this cube. Fix it in exactly <em>${p.par} turns</em>.`,
   );
+  const rules = h('div', 'rules', `<span>${ICON.cw}Spin the outer sides</span><span>${ICON.lock}Middles never move</span>`);
 
   const playrow = h('div', 'playrow');
   const play = key('primary', `${ICON.play}<span>${me.result ? 'Practice' : 'Play'}</span>`);
@@ -200,7 +201,7 @@ function startScreen() {
   if (data.crowd.players) bits.push(`<span>${ICON.trophy}${Math.round((100 * data.crowd.perfect) / data.crowd.players)}% perfect</span>`);
   facts.innerHTML = bits.join('');
 
-  wrap.append(masthead(p), lede, stage, playrow, facts);
+  wrap.append(masthead(p), lede, rules, stage, playrow, facts);
   if (data.preview) wrap.append(h('p', 'preview-tag', 'Local preview · scores stay in this browser'));
   app.append(wrap);
 
@@ -227,14 +228,17 @@ interface Picker {
   select: (f: Face | null) => void;
   /** Point at one arrow (for hints and the first lesson). */
   demo: (m: Move | null) => void;
+  /** True once the player has tapped the cube (so timed tips stop talking over them). */
+  touched: () => boolean;
 }
-function turnPicker(cv: CubeView, onTurn: (m: Move) => void): Picker {
+function turnPicker(cv: CubeView, onTurn: (m: Move) => void, say: (html: string) => void): Picker {
   const el = h('div', 'picker');
-  const msg = h('p', 'pick-msg', `${ICON.tap}<span>Tap a side of the cube</span>`);
+  const msg = h('div', 'pick-msg', `<span class="l1">${ICON.tap}Tap a side of the cube</span><span class="l2">${ICON.lock}Middles never move</span>`);
   const ccw = h('button', 'turn ccw', ICON.ccw);
   const cw = h('button', 'turn cw', ICON.cw);
   el.append(ccw, msg, cw);
   let face: Face | null = null;
+  let touched = false;
   const select = (f: Face | null) => {
     face = f;
     el.classList.toggle('on', !!f);
@@ -248,7 +252,15 @@ function turnPicker(cv: CubeView, onTurn: (m: Move) => void): Picker {
   };
   ccw.onclick = () => face && onTurn(makeMove(face, 3));
   cw.onclick = () => face && onTurn(makeMove(face, 1));
-  cv.onTap = (f) => {
+  cv.onTap = (f, middle) => {
+    touched = true;
+    if (f && middle) {
+      // The most common mix-up: trying to move a middle. Say it right when it happens.
+      select(f);
+      say(`${ICON.lock} <b>Middles never move.</b><br>The arrows spin this whole <b>side</b> around it.`);
+      tock(1.15);
+      return;
+    }
     select(f && f !== face ? f : null); // tap the lit side again (or empty space) to let go
     if (f) tock(1.15);
   };
@@ -257,7 +269,7 @@ function turnPicker(cv: CubeView, onTurn: (m: Move) => void): Picker {
     for (const b of [cw, ccw]) b.classList.remove('demo');
     if (m) (m.endsWith("'") ? ccw : cw).classList.add('demo');
   };
-  return { el, selected: () => face, select, demo };
+  return { el, selected: () => face, select, demo, touched: () => touched };
 }
 
 /** Keyboard: U R F D L B turn clockwise, with Shift counterclockwise. */
@@ -360,7 +372,7 @@ function playScreen() {
     }
   };
 
-  const picker = turnPicker(cv, (m) => void turn(m));
+  const picker = turnPicker(cv, (m) => void turn(m), (html) => talk(html, 4200, 'think'));
 
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
@@ -415,14 +427,18 @@ function playScreen() {
   app.append(wrap);
   if (firstTime()) {
     // One short lesson, the first time only: tap a side, then an arrow.
-    setTimeout(() => talk('Tap a <b>side</b> of the cube. Then tap an arrow to spin it.', 5200, 'think'), 450);
+    setTimeout(() => talk(`Fix me in <b>${p.par} turns</b>.<br>Tap a <b>side</b>, then an <b>arrow</b>.`, 4600, 'think'), 450);
+    setTimeout(() => {
+      if (moves.length || finished || picker.touched()) return;
+      talk(`${ICON.lock} <b>Middles never move.</b><br>Only the outer sides spin.`, 4200, 'think');
+    }, 5200);
     setTimeout(() => {
       markTaught();
-      if (moves.length || finished) return;
+      if (moves.length || finished || picker.touched()) return;
       talk('Drag to look around. The little cube shows the back.', 4200, 'dizzy');
-    }, 5800);
+    }, 9600);
   } else {
-    setTimeout(() => talk('Tap a side, then an arrow.', 3000), 350);
+    setTimeout(() => talk(`Fix me in <b>${p.par} turns</b>. Tap a side, then an arrow.`, 3400), 350);
   }
 }
 
@@ -657,7 +673,7 @@ function craftScreen() {
     net.set(cv.getState());
     measure();
   };
-  const picker = turnPicker(cv, (m) => void turn(m));
+  const picker = turnPicker(cv, (m) => void turn(m), (html) => talk(html, 4200, 'think'));
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
   undo.onclick = async () => {

@@ -8,6 +8,7 @@ export const ICON = {
   cw: wrap('<path d="M19.5 12.5a7.5 7.5 0 1 1-2.5-5.6"/><path d="M18 3.2l.2 4.1-4 .4"/><g fill="currentColor" stroke="none" opacity=".9"><rect x="9.6" y="10.1" width="1.9" height="1.9" rx=".5"/><rect x="12.5" y="10.1" width="1.9" height="1.9" rx=".5"/><rect x="9.6" y="13" width="1.9" height="1.9" rx=".5"/><rect x="12.5" y="13" width="1.9" height="1.9" rx=".5"/></g>'),
   ccw: wrap('<path d="M4.5 12.5a7.5 7.5 0 1 0 2.5-5.6"/><path d="M6 3.2l-.2 4.1 4 .4"/><g fill="currentColor" stroke="none" opacity=".9"><rect x="9.6" y="10.1" width="1.9" height="1.9" rx=".5"/><rect x="12.5" y="10.1" width="1.9" height="1.9" rx=".5"/><rect x="9.6" y="13" width="1.9" height="1.9" rx=".5"/><rect x="12.5" y="13" width="1.9" height="1.9" rx=".5"/></g>'),
   tap: wrap('<path d="M10 11V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M13 10.5a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-.8a5.5 5.5 0 0 1-4.3-2.1L5.4 16a1.5 1.5 0 0 1 2.3-1.9L10 16"/>'),
+  lock: wrap('<rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
   undo: wrap('<path d="M9 7L4.5 11 9 15"/><path d="M5 11h9.5a4.5 4.5 0 0 1 0 9H12"/>'),
   reset: wrap('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4.5V8h3.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>'),
   flip: wrap('<path d="M7 7.5c2.6-2.4 7.4-2.4 10 0"/><path d="M16.4 4.6l.9 3.1-3.1.6"/><path d="M17 16.5c-2.6 2.4-7.4 2.4-10 0"/><path d="M7.6 19.4l-.9-3.1 3.1-.6"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/>'),
