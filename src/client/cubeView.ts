@@ -1,0 +1,176 @@
+// The 3D cube, drawn with CSS transforms: 54 sticker tiles, a turning layer
+// animated with the same rotation the engine applies (proven in view3d.test.ts).
+
+import { apply, moveFace, STICKERS, type Face, type Move, type State } from '../shared/cube';
+import { layerStickers, stickerTransform, turnRotation } from '../shared/view3d';
+
+export const COLOR: Record<Face, string> = {
+  U: '#f4f1e8', D: '#ffd23f', F: '#2ec27e', B: '#3a86ff', R: '#ef3e36', L: '#ff8c1a',
+};
+export const COLOR_NAME: Record<Face, string> = {
+  U: 'White', D: 'Yellow', F: 'Green', B: 'Blue', R: 'Red', L: 'Orange',
+};
+export const LETTER: Record<Face, string> = { U: 'W', D: 'Y', F: 'G', B: 'B', R: 'R', L: 'O' };
+
+const TURN_MS = 190;
+
+export class CubeView {
+  readonly el: HTMLElement;
+  private cube: HTMLElement;
+  private tiles: HTMLElement[] = [];
+  private base: string[] = [];
+  private state: State;
+  private queue: Promise<void> = Promise.resolve();
+  private yaw = -38;
+  private pitch = -26;
+  private size: number;
+
+  constructor(state: State, size = 54) {
+    this.state = state;
+    this.size = size;
+    this.el = document.createElement('div');
+    this.el.className = 'scene';
+    const zoom = document.createElement('div');
+    zoom.className = 'zoom';
+    this.cube = document.createElement('div');
+    this.cube.className = 'cube';
+    zoom.appendChild(this.cube);
+    this.el.appendChild(zoom);
+    for (const s of STICKERS) {
+      const t = document.createElement('div');
+      t.className = 'tile';
+      t.style.width = t.style.height = `${size}px`;
+      t.style.margin = `${-size / 2}px 0 0 ${-size / 2}px`;
+      const b = stickerTransform(s, size);
+      this.base.push(b);
+      t.style.transform = b;
+      const face = document.createElement('i');
+      t.appendChild(face);
+      if (s.row === 1 && s.col === 1) t.classList.add('centre');
+      this.cube.appendChild(t);
+      this.tiles.push(t);
+    }
+    this.paint();
+    this.orient();
+    this.enableOrbit();
+  }
+
+  getState() {
+    return this.state;
+  }
+
+  /** Jump to a state without animation (and finish any pending turns first). */
+  async set(state: State) {
+    await this.queue;
+    this.state = state;
+    this.paint();
+  }
+
+  /** Animate one turn. Turns queue up, so fast taps play in order. */
+  turn(move: Move): Promise<void> {
+    this.queue = this.queue.then(() => this.animate(move));
+    return this.queue;
+  }
+
+  highlight(face: Face | null) {
+    const on = new Set(face ? layerStickers(face) : []);
+    this.tiles.forEach((t, i) => t.classList.toggle('lit', on.has(i)));
+  }
+
+  resetView() {
+    this.yaw = -38;
+    this.pitch = -26;
+    this.orient(true);
+  }
+
+  /** Spin the camera to show the back faces, or back again. */
+  flip() {
+    this.yaw = this.yaw > -120 ? -38 - 180 : -38;
+    this.pitch = -this.pitch;
+    this.orient(true);
+  }
+
+  private paint() {
+    for (let i = 0; i < 54; i++) {
+      const f = this.state[i] as Face;
+      const t = this.tiles[i]!;
+      t.style.setProperty('--c', COLOR[f]);
+      t.dataset.f = f;
+      if (t.classList.contains('centre')) t.firstElementChild!.textContent = LETTER[f];
+    }
+  }
+
+  private orient(smooth = false) {
+    this.cube.style.transition = smooth ? 'transform 420ms cubic-bezier(.2,.8,.2,1)' : 'none';
+    this.cube.style.transform = `rotateX(${this.pitch}deg) rotateY(${this.yaw}deg)`;
+  }
+
+  private animate(move: Move): Promise<void> {
+    return new Promise((done) => {
+      const { axis, deg } = turnRotation(move);
+      const layer = layerStickers(moveFace(move));
+      const ms = Math.abs(deg) === 180 ? TURN_MS * 1.5 : TURN_MS;
+      for (const i of layer) {
+        const t = this.tiles[i]!;
+        t.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.3,1)`;
+        t.style.transform = `rotate3d(${axis.join(',')},${deg}deg) ${this.base[i]}`;
+      }
+      setTimeout(() => {
+        this.state = apply(this.state, move);
+        for (const i of layer) {
+          const t = this.tiles[i]!;
+          t.style.transition = 'none';
+          t.style.transform = this.base[i]!;
+        }
+        this.paint();
+        void this.cube.offsetWidth; // commit before the next turn starts
+        done();
+      }, ms + 10);
+    });
+  }
+
+  private enableOrbit() {
+    let start: { x: number; y: number; yaw: number; pitch: number } | null = null;
+    this.el.addEventListener('pointerdown', (e) => {
+      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch };
+      this.el.setPointerCapture(e.pointerId);
+    });
+    this.el.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      this.yaw = start.yaw + (e.clientX - start.x) * 0.5;
+      this.pitch = Math.max(-80, Math.min(80, start.pitch - (e.clientY - start.y) * 0.5));
+      this.orient();
+    });
+    const end = () => (start = null);
+    this.el.addEventListener('pointerup', end);
+    this.el.addEventListener('pointercancel', end);
+  }
+}
+
+/** Flat map of all six faces, so nothing is ever hidden. */
+export class NetView {
+  readonly el: HTMLElement;
+  private cells: HTMLElement[] = [];
+  constructor() {
+    this.el = document.createElement('div');
+    this.el.className = 'net';
+    this.el.setAttribute('aria-label', 'Flat map of all six faces');
+    const place: Record<Face, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
+    const order: Face[] = ['U', 'R', 'F', 'D', 'L', 'B'];
+    for (const f of order) {
+      const g = document.createElement('div');
+      g.className = 'netface';
+      g.style.gridColumn = String(place[f][0] + 1);
+      g.style.gridRow = String(place[f][1] + 1);
+      for (let k = 0; k < 9; k++) {
+        const c = document.createElement('b');
+        g.appendChild(c);
+        this.cells.push(c);
+      }
+      this.el.appendChild(g);
+    }
+  }
+  set(state: State) {
+    for (let i = 0; i < 54; i++) this.cells[i]!.style.background = COLOR[state[i] as Face];
+  }
+}
