@@ -4,8 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:client": "vite",
+    "build:client": "vite build",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node22 --outfile=dist/server/index.cjs",
+    "build": "npm run build:client && npm run build:server",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev": "devvit playtest",
+    "deploy": "npm run build && devvit upload",
+    "login": "devvit login"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
