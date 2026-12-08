@@ -29,7 +29,7 @@ describe('each move', () => {
       for (const f of FACES) expect(faceOf(s, f)[4]).toBe(f);
     });
     it(`${m} moves exactly 20 stickers (quarter/half turn of one layer)`, () => {
-      const p = MOVE_PERM[m];
+      const p = MOVE_PERM[m]!;
       let moved = 0;
       for (let i = 0; i < 54; i++) if (p[i] !== i) moved++;
       expect(moved).toBe(20);
