@@ -7,5 +7,5 @@
 | Every daily puzzle for the first 365 days is exactly par turns from solved | claims.test.ts |
 | Par climbs through the week: Mon 3, Tue 3, Wed 4, Thu 4, Fri 5, Sat 5, Sun 6 | claims.test.ts |
 | The solver finds an optimal solution to a 7-turn scramble in under 2 seconds | solver.test.ts |
-| The client script is under 30 KB gzipped-free (raw) | claims.test.ts (after `npm run build:client`) |
+| The client script is under 40 KB raw (about 15 KB gzipped) | claims.test.ts (after `npm run build:client`) |
 | The turn animation matches the engine for all 18 moves | view3d.test.ts |

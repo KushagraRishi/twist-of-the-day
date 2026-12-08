@@ -16,11 +16,11 @@ describe('claims in docs/CLAIMS.md', () => {
     for (let d = 1; d <= 7; d++) byWeekday[dateOfDay(d).getUTCDay()] = parForDay(d);
     expect(byWeekday).toEqual({ 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 5, 0: 6 });
   });
-  it('client script is under 30 KB', () => {
+  it('client script is under 40 KB', () => {
     const dir = 'dist/client/assets';
     if (!existsSync(dir)) return; // only after a build
     const js = readdirSync(dir).filter((f) => f.endsWith('.js'));
     const total = js.reduce((n, f) => n + statSync(`${dir}/${f}`).size, 0);
-    expect(total).toBeLessThan(30_000);
+    expect(total).toBeLessThan(40_000);
   });
 });

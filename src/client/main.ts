@@ -1,14 +1,19 @@
 import './style.css';
-import type { Crowd, InitResponse, LeaderRow, MyRecord } from '../shared/api';
+import type { Crowd, InitResponse, LeaderRow, MyRecord, PuzzleInfo } from '../shared/api';
 import { invertMove, isSolved, makeMove, simplify, SOLVED, type Face, type Move } from '../shared/cube';
 import { CRAFT_MAX_MOVES, CRAFT_MIN_PAR } from '../shared/daily';
 import { formatTime, shareText, stars as starCount } from '../shared/score';
 import { distanceTable, solve } from '../shared/solver';
 import * as api from './api';
 import { COLOR, COLOR_NAME, CubeView, NetView } from './cubeView';
+import { ICON, logo, scribbleArrow, stars as starsSvg } from './icons';
+import { Kip, type Mood } from './kip';
+import { blip, chime, isMuted, setMuted, tock } from './sound';
 
 const app = document.getElementById('app')!;
 const ORDER: Face[] = ['U', 'F', 'R', 'D', 'L', 'B'];
+const KEY_FACE: Record<string, Face> = { u: 'U', f: 'F', r: 'R', d: 'D', l: 'L', b: 'B' };
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let data: InitResponse;
 
@@ -18,19 +23,31 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
   if (html) e.innerHTML = html;
   return e;
 };
-const starsHtml = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<span class="off">${'★'.repeat(3 - n)}</span></span>`;
+const key = (cls: string, html: string, label?: string) => {
+  const b = h('button', `key ${cls}`.trim(), html);
+  if (label) b.setAttribute('aria-label', label);
+  return b;
+};
+const swatch = (f: Face) => `<span class="sw" style="background:${COLOR[f]}"></span>`;
+const faceName = (f: Face) => `${swatch(f)}<b>${COLOR_NAME[f]}</b>`;
+
+// One keyboard handler at a time; each screen sets its own.
+let onKey: ((e: KeyboardEvent) => void) | null = null;
+document.addEventListener('keydown', (e) => onKey?.(e));
 
 function toast(msg: string) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
   const t = h('div', 'toast', msg);
+  t.setAttribute('role', 'status');
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2600);
 }
 
 function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reduced()) return;
   const box = h('div', 'confetti');
   const colors = Object.values(COLOR);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 46; i++) {
     const b = h('b');
     b.style.left = `${Math.random() * 100}%`;
     b.style.background = colors[i % colors.length]!;
@@ -46,12 +63,63 @@ function confetti() {
 // Build the solver's distance table in the background so hints are instant later.
 const warm = () => setTimeout(() => distanceTable(), 400);
 
+/** Kip says something, then goes quiet so he never hides the cube for long. */
+function talker(kip: Kip) {
+  let t = 0;
+  return (html: string, ms = 3800, mood?: Mood) => {
+    clearTimeout(t);
+    if (mood) kip.mood(mood);
+    kip.say(html);
+    if (ms > 0) t = window.setTimeout(() => kip.say(''), ms);
+  };
+}
+
+function soundKey(): HTMLButtonElement {
+  const b = key('small icon-only', isMuted() ? ICON.soundOff : ICON.soundOn);
+  const paint = () => {
+    b.innerHTML = isMuted() ? ICON.soundOff : ICON.soundOn;
+    b.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off');
+    b.setAttribute('aria-pressed', String(!isMuted()));
+  };
+  paint();
+  b.onclick = () => {
+    setMuted(!isMuted());
+    paint();
+    blip();
+  };
+  return b;
+}
+
+function weekdayOf(p: PuzzleInfo) {
+  return p.subtitle.split(' · ')[0] ?? '';
+}
+
+function masthead(p: PuzzleInfo): HTMLElement {
+  const m = h('header', 'masthead');
+  const left = p.kind === 'daily' ? `No. <b>${p.day ?? ''}</b>` : '<b>Community</b>';
+  const mid = p.kind === 'daily' ? weekdayOf(p) : `by u/${p.author}`;
+  m.append(
+    h('div', 'rule'),
+    h('h1', '', `${logo}<span>Twist of the Day</span>`),
+    h('div', 'rule'),
+    h('div', 'dateline', `<span>${left}</span><span>${mid}</span><span>Par <b>${p.par}</b></span>`),
+  );
+  return m;
+}
+
+const FLAVOR: Record<number, string> = {
+  3: 'a gentle one, good for coffee',
+  4: 'a fair little knot',
+  5: 'tricky. think before you twist',
+  6: 'the Sunday boss',
+};
+
 function craftList(): HTMLElement | null {
   if (!data.crafts?.length) return null;
   const box = h('div', 'crafts');
-  box.append(h('p', 'label', 'Community twists'));
+  box.append(h('p', 'section-label', 'Twists from the community'));
   for (const c of data.crafts.slice(0, 3)) {
-    const b = h('button', 'craftlink', `<span>u/${c.author}</span><b>par ${c.par}</b><em>${c.players} played</em>`);
+    const b = h('button', 'craftlink', `${logo}<span>u/${c.author}</span><b>par ${c.par}</b><em>${c.players} played</em>`);
     b.onclick = () => (api.isPreview() ? toast('On Reddit this opens the twist.') : api.openUrl(c.url));
     box.append(b);
   }
@@ -62,64 +130,112 @@ function craftList(): HTMLElement | null {
 function startScreen() {
   const p = data.puzzle;
   const me = data.me;
+  onKey = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      playScreen();
+    }
+  };
   app.innerHTML = '';
   const wrap = h('main', 'screen start');
   const cv = new CubeView(p.state);
   cv.el.classList.add('hero');
-  wrap.append(
-    h('div', 'brand', `<span class="logo" aria-hidden="true"></span>Twist of the Day`),
-    h('h1', 'title', p.title),
-    h('p', 'sub', p.subtitle),
-    cv.el,
-    h('p', 'pitch', p.kind === 'daily'
-      ? `This cube is exactly <b>${p.par} turns</b> from solved. Find them.`
-      : `<b>u/${p.author}</b> twisted this cube. It is exactly <b>${p.par} turns</b> from solved.`),
+  const kip = new Kip(me.result ? 'happy' : 'dizzy', 'md');
+
+  const stage = h('div', 'stage');
+  stage.append(cv.el, kip.el);
+
+  const lede = h(
+    'p',
+    'lede',
+    p.kind === 'daily'
+      ? `This cube is exactly <em>${p.par} turns</em> from solved. Find them.`
+      : `u/${p.author} twisted this cube. It is exactly <em>${p.par} turns</em> from solved.`,
   );
-  const row = h('div', 'actions');
-  const play = h('button', 'btn primary', me.result ? 'Play again' : 'Play');
+
+  const playrow = h('div', 'playrow');
+  const play = key('primary', `${ICON.play}<span>${me.result ? 'Play again' : 'Play'}</span>`);
   play.onclick = () => playScreen();
+  const row = h('div', 'actions');
   row.append(play);
   if (me.result) {
-    const res = h('button', 'btn', 'My result');
+    const res = key('', `${ICON.trophy}<span>My result</span>`);
     res.onclick = () => resultScreen(me.result!.moves, me.result!.ms, me.result!.stars, me.result!.hints, [], null, true);
     row.append(res);
   }
-  wrap.append(row);
-  const facts: string[] = [];
-  if (me.streak) facts.push(`🔥 ${me.streak}-day streak`);
-  facts.push(`${data.crowd.players} played`);
-  if (data.crowd.players) facts.push(`${Math.round((100 * data.crowd.perfect) / data.crowd.players)}% perfect`);
-  wrap.append(h('p', 'facts', facts.join(' · ')));
-  if (data.preview) wrap.append(h('p', 'preview', 'Local preview: scores stay in this browser.'));
+  playrow.append(row, h('span', 'note', FLAVOR[Math.min(6, Math.max(3, p.par))] ?? ''));
+
+  const facts = h('p', 'facts');
+  const bits: string[] = [];
+  if (me.streak) bits.push(`<span>${ICON.flame}${me.streak}-day streak</span>`);
+  bits.push(`<span>${ICON.people}${data.crowd.players} played</span>`);
+  if (data.crowd.players) bits.push(`<span>${ICON.trophy}${Math.round((100 * data.crowd.perfect) / data.crowd.players)}% perfect</span>`);
+  facts.innerHTML = bits.join('');
+
+  wrap.append(masthead(p), lede, stage, playrow, facts);
+  if (data.preview) wrap.append(h('p', 'preview-tag', 'Local preview · scores stay in this browser'));
   app.append(wrap);
+
+  setTimeout(
+    () =>
+      kip.say(
+        me.result
+          ? 'You fixed it! New cube at midnight UTC.'
+          : p.kind === 'daily'
+            ? `Whoa… I'm all twisted!<br><b>${p.par} turns</b> fixes me.`
+            : `u/${p.author} made this one. Mean!`,
+      ),
+    500,
+  );
   warm();
 }
 
 // ---------------------------------------------------------------- shared controls
 interface PadHandlers {
-  onTurn: (m: Move) => void;
+  onTurn: (m: Move, btn: HTMLElement) => void;
   onHover: (f: Face | null) => void;
 }
-function controlPad({ onTurn, onHover }: PadHandlers): HTMLElement {
+function controlPad({ onTurn, onHover }: PadHandlers): { el: HTMLElement; buttons: Map<string, HTMLElement> } {
   const pad = h('div', 'pad');
+  const buttons = new Map<string, HTMLElement>();
   for (const f of ORDER) {
     const col = h('div', 'padcol');
     col.style.setProperty('--c', COLOR[f]);
-    const cw = h('button', 'turn cw', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13a7 7 0 1 1-2.1-5"/><path d="M20 4v4.5h-4.5"/></svg>');
-    const ccw = h('button', 'turn ccw', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13a7 7 0 1 0 2.1-5"/><path d="M4 4v4.5h4.5"/></svg>');
+    const cw = h('button', 'turn cw', ICON.cw);
+    const ccw = h('button', 'turn ccw', ICON.ccw);
     cw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} face clockwise`);
     ccw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} face counterclockwise`);
-    cw.onclick = () => onTurn(makeMove(f, 1));
-    ccw.onclick = () => onTurn(makeMove(f, 3));
-    const dot = h('span', 'dot', COLOR_NAME[f]);
-    for (const b of [cw, ccw, dot]) {
+    cw.onclick = () => onTurn(makeMove(f, 1), cw);
+    ccw.onclick = () => onTurn(makeMove(f, 3), ccw);
+    buttons.set(f, cw);
+    buttons.set(`${f}'`, ccw);
+    const name = h('span', 'name', COLOR_NAME[f]);
+    for (const b of [cw, ccw, name]) {
       b.addEventListener('pointerenter', () => onHover(f));
       b.addEventListener('pointerleave', () => onHover(null));
     }
-    col.append(cw, dot, ccw);
+    col.append(cw, name, ccw);
     pad.append(col);
   }
-  return pad;
+  return { el: pad, buttons };
+}
+
+/** Keyboard: U R F D L B turn clockwise, with Shift counterclockwise. */
+function padKeys(buttons: Map<string, HTMLElement>, extra: (e: KeyboardEvent) => void) {
+  return (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const f = KEY_FACE[e.key.toLowerCase()];
+    if (f) {
+      const b = buttons.get(e.shiftKey ? `${f}'` : f);
+      if (b) {
+        b.classList.add('down');
+        setTimeout(() => b.classList.remove('down'), 110);
+        b.click();
+      }
+      return;
+    }
+    extra(e);
+  };
 }
 
 // ---------------------------------------------------------------- play screen
@@ -130,130 +246,205 @@ function playScreen() {
   const cv = new CubeView(p.state);
   const net = new NetView();
   net.set(p.state);
+  const kip = new Kip('dizzy', 'sm');
+  const talk = talker(kip);
   let moves: Move[] = [];
   let hints = 0;
   let t0 = 0;
   let timer = 0;
   let finished = false;
+  let warnedOver = false;
 
   const head = h('header', 'bar');
-  const count = h('div', 'count');
-  const clock = h('div', 'clock', '0:00');
-  head.append(h('div', 'name', `${p.title}<small>${p.kind === 'craft' ? `by u/${p.author}` : 'daily'}</small>`), count, clock);
+  const tally = h('div', 'tally');
+  const clock = h('span', 'clock', '0:00');
+  const right = h('div', 'right');
+  right.append(clock, soundKey());
+  head.append(
+    h('div', 'issue', p.kind === 'daily' ? `<strong>No. ${p.day}</strong><small>${weekdayOf(p)}</small>` : `<strong>Twist</strong><small>by u/${p.author}</small>`),
+    tally,
+    right,
+  );
   const paint = () => {
     const n = moves.length;
-    count.innerHTML = `<b>${n}</b> / ${p.par} turns`;
-    count.classList.toggle('over', n > p.par);
+    tally.innerHTML = `<span class="n">${n}<span> / ${p.par}</span></span><small>turns</small>`;
+    tally.classList.toggle('over', n > p.par);
+    tally.setAttribute('aria-label', `${n} of ${p.par} turns`);
   };
   paint();
 
   const stage = h('div', 'stage');
-  stage.append(cv.el, net.el);
-  const coach = h('p', 'coach', 'Tap an arrow to turn that colour’s face. Drag the cube to look around.');
+  stage.append(cv.el, net.el, kip.el);
 
   const turn = async (m: Move) => {
     if (finished) return;
     if (!t0) {
       t0 = performance.now();
       timer = window.setInterval(() => (clock.textContent = formatTime(performance.now() - t0)), 250);
+      kip.say('');
     }
     moves = simplify([...moves, m]); // R then R counts as one half turn; R then R' cancels
     paint();
-    coach.textContent = '';
+    tally.classList.remove('bump');
+    void tally.offsetWidth;
+    tally.classList.add('bump');
+    tock(0.9 + ORDER.indexOf(m[0] as Face) * 0.05);
+    kip.bump();
+    if (moves.length > p.par && !warnedOver) {
+      warnedOver = true;
+      talk(`Over par… <b>Undo</b> is free!`, 3200, 'worried');
+    }
     await cv.turn(m);
     net.set(cv.getState());
     if (isSolved(cv.getState()) && !finished) {
       finished = true;
       clearInterval(timer);
+      onKey = null;
       cv.celebrate();
       confetti();
+      chime();
+      kip.mood('joy');
+      kip.jump();
+      talk(moves.length <= p.par && !hints ? 'PERFECT!!' : 'Fixed!', 0);
       const ms = performance.now() - t0;
       const res = await api.submit({ moves, ms, hints }).catch(() => null);
-      if (res && !res.ok) {
-        toast(res.reason ?? 'Could not save');
-      }
+      if (res && !res.ok) toast(res.reason ?? 'Could not save');
       if (res?.ok) {
         data.me = res.me;
         data.crowd = res.crowd;
         data.top = res.top;
       }
-      setTimeout(() => resultScreen(moves.length, ms, res?.stars ?? starCount(moves.length, p.par, hints), hints, moves, res?.rank ?? null), 1100);
+      setTimeout(
+        () => resultScreen(moves.length, ms, res?.stars ?? starCount(moves.length, p.par, hints), hints, moves, res?.rank ?? null),
+        reduced() ? 400 : 1300,
+      );
     }
   };
 
-  const pad = controlPad({ onTurn: turn, onHover: (f) => cv.highlight(f) });
+  const { el: pad, buttons } = controlPad({ onTurn: (m) => void turn(m), onHover: (f) => cv.highlight(f) });
 
   const tools = h('div', 'tools');
-  const undo = h('button', 'chip', '↶ Undo');
-  undo.onclick = async () => {
+  const undo = key('small', `${ICON.undo}<span>Undo</span>`);
+  const doUndo = async () => {
     if (finished || !moves.length) return;
     const m = moves.pop()!;
     paint();
+    tock(0.8);
+    if (moves.length <= p.par) kip.mood('dizzy');
     await cv.turn(invertMove(m));
     net.set(cv.getState());
   };
-  const reset = h('button', 'chip', 'Reset');
+  undo.onclick = doUndo;
+  const reset = key('small', `${ICON.reset}<span>Reset</span>`);
   reset.onclick = async () => {
-    if (finished) return;
+    if (finished || !moves.length) return;
     moves = [];
     paint();
+    kip.mood('dizzy');
     await cv.set(p.state);
     net.set(p.state);
   };
-  const flip = h('button', 'chip', 'See back');
+  const flip = key('small', `${ICON.flip}<span>Flip</span>`, 'Flip the cube to see the back');
   flip.onclick = () => cv.flip();
-  const hintBtn = h('button', 'chip hint', '💡 Hint');
+  const hintBtn = key('small hint', `${ICON.bulb}<span>Hint</span>`);
   hintBtn.onclick = () => {
     if (finished) return;
     const r = solve(cv.getState(), { maxDepth: 8, countCap: 1 });
     if (!r || !r.solution.length) {
-      toast('Too tangled for a hint. Try Undo or Reset.');
+      talk('Too tangled for me. Try <b>Undo</b> or <b>Reset</b>.', 3600, 'worried');
       return;
     }
     hints++;
     const m = r.solution[0]!;
     const f = m[0] as Face;
     const dir = m.endsWith("'") ? 'counterclockwise' : m.endsWith('2') ? 'twice' : 'clockwise';
-    coach.innerHTML = `Hint: turn <b style="color:${COLOR[f]}">${COLOR_NAME[f]}</b> ${dir}. <span class="muted">(${r.distance} to go · hints cap you at 2 stars)</span>`;
+    talk(`Psst… turn ${faceName(f)} ${dir}.<br><small>${r.distance} to go · hints cap you at 2★</small>`, 5000, 'think');
     cv.highlight(f);
-    setTimeout(() => cv.highlight(null), 1400);
+    const b = buttons.get(m.endsWith("'") ? `${f}'` : f);
+    b?.classList.add('down');
+    setTimeout(() => {
+      cv.highlight(null);
+      b?.classList.remove('down');
+    }, 1400);
   };
   tools.append(undo, reset, flip, hintBtn);
 
-  wrap.append(head, stage, coach, pad, tools);
+  onKey = padKeys(buttons, (e) => {
+    if (e.key === 'Backspace' || (e.key === 'z' && !e.shiftKey)) void doUndo();
+    if (e.key === '?' || e.key === 'h') hintBtn.click();
+  });
+
+  wrap.append(head, stage, pad, tools);
   app.append(wrap);
+  setTimeout(() => talk('Tap an arrow to twist that color. Drag the cube to look around.', 5200), 350);
 }
 
 // ---------------------------------------------------------------- result screen
+function stampSvg(word: string, ring: string) {
+  return `<div class="stamp" aria-hidden="true"><svg viewBox="0 0 100 100">
+  <defs>
+    <path id="stampRing" d="M50 50 m-31 0 a31 31 0 1 1 62 0 a31 31 0 1 1 -62 0"/>
+    <filter id="stampRough"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.4"/><feComponentTransfer><feFuncA type="discrete" tableValues="0 1 1 1 0.85 1"/></feComponentTransfer></filter>
+  </defs>
+  <g filter="url(#stampRough)">
+    <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="3.4"/>
+    <circle cx="50" cy="50" r="40.5" fill="none" stroke="currentColor" stroke-width="1.3"/>
+    <text font-family="Manrope, sans-serif" font-weight="800" font-size="8.4" fill="currentColor"><textPath href="#stampRing" textLength="192" lengthAdjust="spacing">${ring}</textPath></text>
+    <text x="50" y="${word.length > 4 ? 55 : 57}" text-anchor="middle" font-family="Newsreader, serif" font-style="italic" font-weight="800" font-size="${word.length > 4 ? 15 : 20}" fill="currentColor">${word}</text>
+  </g></svg></div>`;
+}
+
 function crowdChart(c: Crowd, mine: number | null, par: number): HTMLElement {
   const box = h('div', 'crowd');
+  box.append(h('p', 'section-label', 'How everyone did'));
   const keys = Object.keys(c.dist).map(Number).sort((a, b) => a - b);
   if (!keys.length) {
-    box.append(h('p', 'muted', 'You are the first to finish this one.'));
+    box.append(h('p', 'fact', 'You are the first one here. Everyone after you gets compared to <b>you</b>.'));
     return box;
   }
   const lo = Math.min(par, ...keys);
-  const hi = Math.max(...keys);
+  const hi = Math.min(Math.max(...keys, mine ?? 0), lo + 7);
   const max = Math.max(...Object.values(c.dist));
   const bars = h('div', 'bars');
-  for (let m = lo; m <= Math.min(hi, lo + 8); m++) {
+  bars.style.height = '76px';
+  const axis = h('div', 'axis');
+  for (let m = lo; m <= hi; m++) {
     const n = c.dist[m] ?? 0;
     const b = h('div', `b${m === mine ? ' me' : ''}${m === par ? ' par' : ''}`);
-    b.innerHTML = `<i style="height:${Math.max(4, (56 * n) / max)}px"></i><span>${m}</span>`;
-    b.title = `${n} players solved in ${m}`;
+    const px = n ? Math.max(6, Math.round((46 * n) / max)) : 0;
+    b.innerHTML = px ? `<i style="height:${px}px"></i>` : '';
+    b.title = `${n} player${n === 1 ? '' : 's'} solved in ${m}`;
+    if (m === mine) {
+      const you = h('span', 'you', `you${scribbleArrow}`);
+      const idx = m - lo;
+      you.style.bottom = `${px + 2}px`;
+      if (idx < 2) {
+        you.style.left = '50%';
+        you.style.flexDirection = 'row-reverse';
+        you.querySelector('svg')!.style.transform = 'scaleX(-1)';
+      } else {
+        you.style.right = '50%';
+      }
+      b.append(you);
+    }
     bars.append(b);
+    axis.append(h('span', m === par ? 'par' : '', m === par ? `${m}★` : String(m)));
   }
-  box.append(bars);
+  box.append(bars, axis);
+  const notes: string[] = [];
+  if (c.players) notes.push(`<b>${c.perfect}</b> of ${c.players} hit par.`);
   const faces = Object.entries(c.firstFaces).sort((a, b) => b[1] - a[1]);
   if (faces.length) {
     const [f, n] = faces[0]!;
-    box.append(h('p', 'muted', `${Math.round((100 * n) / c.players)}% of players started with <b style="color:${COLOR[f as Face]}">${COLOR_NAME[f as Face]}</b>.`));
+    notes.push(`${Math.round((100 * n) / c.players)}% started with ${swatch(f as Face)}${COLOR_NAME[f as Face]}.`);
   }
+  if (notes.length) box.append(h('p', 'fact', notes.join(' ')));
   return box;
 }
 
 function leaderboard(rows: LeaderRow[]): HTMLElement {
   const ol = h('ol', 'leaders');
+  ol.setAttribute('aria-label', 'Top solvers today');
   rows.slice(0, 5).forEach((r) => ol.append(h('li', '', `<span>u/${r.name}</span><b>${r.moves}</b><em>${formatTime(r.ms)}</em>`)));
   return ol;
 }
@@ -261,38 +452,56 @@ function leaderboard(rows: LeaderRow[]): HTMLElement {
 function resultScreen(n: number, ms: number, stars: number, hints: number, moves: Move[], rank: number | null, revisit = false) {
   const p = data.puzzle;
   const me: MyRecord = data.me;
+  onKey = null;
   app.innerHTML = '';
   const wrap = h('main', 'screen result');
-  const verdict = n <= p.par && !hints ? 'Perfect twist!' : hints ? 'Solved with hints' : stars >= 2 ? 'So close!' : 'Solved!';
-  wrap.append(
-    h('div', 'brand small', `<span class="logo" aria-hidden="true"></span>${p.title}`),
-    h('h1', 'title', verdict),
-    h('div', 'big', starsHtml(stars)),
-    h('p', 'line', `<b>${n}</b>/${p.par} turns · ${formatTime(ms)}${hints ? ` · ${hints} hint${hints > 1 ? 's' : ''}` : ''}${rank ? ` · #${rank} today` : ''}`),
+  const perfect = n <= p.par && !hints;
+  const verdict = perfect ? 'Perfect twist.' : hints ? 'Solved, with help.' : stars >= 2 ? 'So close!' : 'Solved!';
+  const tag = p.kind === 'daily' ? `TWIST #${p.day}` : `BY U/${(p.author ?? '').toUpperCase()}`;
+
+  const ticket = h('section', 'ticket');
+  ticket.setAttribute('aria-label', 'Your result');
+  ticket.append(h('div', 'top', `<span>${p.kind === 'daily' ? `No. ${p.day} · ${weekdayOf(p)}` : `Twist by u/${p.author}`}</span><span>Par ${p.par}</span>`));
+  const body = h('div', 'tbody');
+  const kip = new Kip(perfect ? 'joy' : hints ? 'sly' : 'happy', 'sm');
+  const text = h('div', 'ttext');
+  text.append(
+    h('h2', '', verdict),
+    h('div', '', starsSvg(stars)),
+    h(
+      'p',
+      'line',
+      `<b>${n}</b> turn${n === 1 ? '' : 's'} · ${formatTime(ms)}${hints ? ` · ${hints} hint${hints > 1 ? 's' : ''}` : ''}${rank ? ` · <b>#${rank}</b> today` : ''}`,
+    ),
   );
-  if (n <= p.par && p.solutions > 1) wrap.append(h('p', 'muted', `You found one of ${p.solutions} perfect solutions.`));
-  if (me.streak) wrap.append(h('p', 'streak', `🔥 ${me.streak}-day streak${me.bestStreak > me.streak ? ` · best ${me.bestStreak}` : ''}`));
-  wrap.append(crowdChart(data.crowd, n, p.par));
+  if (perfect && p.solutions > 1) text.append(h('p', 'small', `One of ${p.solutions} perfect paths.`));
+  else if (perfect) text.append(h('p', 'small', 'The only perfect path. Nice.'));
+  if (me.streak) text.append(h('span', 'streak', `${ICON.flame}${me.streak}-day streak${me.bestStreak > me.streak ? ` · best ${me.bestStreak}` : ''}`));
+  body.append(kip.el, text);
+  ticket.append(body);
+  ticket.insertAdjacentHTML('beforeend', perfect ? stampSvg('PAR!', `★ ${tag} ★ PERFECT `) : stampSvg('Solved', `★ ${tag} ★ ${n} TURNS `));
+
+  wrap.append(masthead(p), ticket, crowdChart(data.crowd, n, p.par));
   if (data.top.length) wrap.append(leaderboard(data.top));
 
   const row = h('div', 'actions');
   if (!revisit && moves.length) {
-    const share = h('button', 'btn primary', 'Share in comments');
+    const share = key('primary', `${ICON.share}<span>Share</span>`, 'Share your result in the comments');
     share.onclick = async () => {
       share.setAttribute('disabled', '');
       const text = shareText({ title: p.title, moves: simplify(moves), par: p.par, ms, stars, hints });
       const r = await api.share(text).catch(() => ({ ok: false, reason: 'Network error' }));
       toast(r.ok ? 'Posted under the scores thread.' : r.reason ?? 'Could not post');
-      share.textContent = r.ok ? 'Shared ✓' : 'Share in comments';
+      share.innerHTML = r.ok ? `${ICON.share}<span>Shared</span>` : `${ICON.share}<span>Share</span>`;
       if (!r.ok) share.removeAttribute('disabled');
     };
     row.append(share);
   }
-  const craftBtn = h('button', 'btn', 'Craft a twist');
+  const craftBtn = key('yellow', `${ICON.pencil}<span>Craft a twist</span>`);
   craftBtn.onclick = () => craftScreen();
   row.append(craftBtn);
   wrap.append(row);
-  const again = h('button', 'link', 'Play it again (practice)');
+  const again = h('button', 'textlink', 'play it again (just practice)');
   again.onclick = () => playScreen();
   wrap.append(again);
   const list = craftList();
@@ -307,53 +516,67 @@ function craftScreen() {
   const cv = new CubeView(SOLVED);
   const net = new NetView();
   net.set(SOLVED);
+  const kip = new Kip('sly', 'sm');
+  const talk = talker(kip);
   let moves: Move[] = [];
   let par = 0;
   let check = 0;
 
   const head = h('header', 'bar');
-  const count = h('div', 'count');
-  head.append(h('div', 'name', 'Craft a twist<small>for the community</small>'), count);
-  const coach = h('p', 'coach', `Scramble a solved cube in up to ${CRAFT_MAX_MOVES} turns. We check the true distance, so wasted turns don’t count.`);
-  const post = h('button', 'btn primary', 'Post my twist');
+  const tally = h('div', 'tally');
+  const right = h('div', 'right');
+  right.append(soundKey());
+  head.append(h('div', 'issue', '<strong>Craft</strong><small>for everyone</small>'), tally, right);
+  const post = key('primary', `${ICON.pencil}<span>Post my twist</span>`);
   post.setAttribute('disabled', '');
 
   const measure = () => {
     const id = ++check;
-    count.innerHTML = `${moves.length}/${CRAFT_MAX_MOVES} turns`;
+    tally.innerHTML = `<span class="n">${par || '–'}</span><small>true distance</small>`;
     post.setAttribute('disabled', '');
     setTimeout(() => {
       if (id !== check) return;
       const r = solve(cv.getState(), { maxDepth: CRAFT_MAX_MOVES, countCap: 64 });
       par = r?.distance ?? 0;
+      tally.innerHTML = `<span class="n">${par}</span><small>true distance</small>`;
       const ok = par >= CRAFT_MIN_PAR;
-      coach.innerHTML = moves.length
-        ? `True distance: <b>${par}</b> turn${par === 1 ? '' : 's'}${r && r.solutions > 1 ? ` · ${r.solutions} perfect solutions` : r ? ' · only one perfect solution' : ''}${ok ? '' : ` · needs at least ${CRAFT_MIN_PAR}`}`
-        : coach.innerHTML;
+      if (moves.length) {
+        const paths = r && r.solutions > 1 ? `${r.solutions} perfect paths.` : r ? 'Only <b>one</b> perfect path. Evil!' : '';
+        talk(ok ? `Par <b>${par}</b>. ${paths}` : `Only <b>${par}</b> away. Needs ${CRAFT_MIN_PAR}+ to post.`, 4200, ok ? 'sly' : 'think');
+      }
       if (ok) post.removeAttribute('disabled');
     }, 30);
   };
   measure();
 
   const turn = async (m: Move) => {
-    if (moves.length >= CRAFT_MAX_MOVES && moves[moves.length - 1]![0] !== m[0]) return toast(`That’s the ${CRAFT_MAX_MOVES}-turn limit.`);
+    if (moves.length >= CRAFT_MAX_MOVES && moves[moves.length - 1]![0] !== m[0]) {
+      talk(`That's the ${CRAFT_MAX_MOVES}-turn limit!`, 2800, 'worried');
+      return;
+    }
     moves = simplify([...moves, m]);
+    tock(0.9 + ORDER.indexOf(m[0] as Face) * 0.05);
+    kip.bump();
     await cv.turn(m);
     net.set(cv.getState());
     measure();
   };
-  const pad = controlPad({ onTurn: turn, onHover: (f) => cv.highlight(f) });
+  const { el: pad, buttons } = controlPad({ onTurn: (m) => void turn(m), onHover: (f) => cv.highlight(f) });
   const tools = h('div', 'tools');
-  const undo = h('button', 'chip', '↶ Undo');
+  const undo = key('small', `${ICON.undo}<span>Undo</span>`);
   undo.onclick = async () => {
     if (!moves.length) return;
+    tock(0.8);
     await cv.turn(invertMove(moves.pop()!));
     net.set(cv.getState());
     measure();
   };
-  const back = h('button', 'chip', '← Back');
+  const back = key('small', `${ICON.back}<span>Back</span>`);
   back.onclick = () => startScreen();
-  tools.append(back, undo);
+  tools.append(back, undo, post);
+  onKey = padKeys(buttons, (e) => {
+    if (e.key === 'Backspace') undo.click();
+  });
 
   post.onclick = async () => {
     post.setAttribute('disabled', '');
@@ -363,11 +586,15 @@ function craftScreen() {
       post.removeAttribute('disabled');
       return;
     }
-    coach.innerHTML = api.isPreview()
-      ? `Checked: par <b>${r.par}</b>. On Reddit this posts your twist for everyone.`
-      : `Posted! Your twist is live with par <b>${r.par}</b>.`;
+    kip.mood('joy');
+    kip.jump();
+    chime();
+    talk(
+      api.isPreview() ? `Checked: par <b>${r.par}</b>. On Reddit this posts it for everyone.` : `Posted! Par <b>${r.par}</b>. Let's see who cracks it.`,
+      0,
+    );
     if ('postUrl' in r && r.postUrl) {
-      const a = h('a', 'btn', 'Open my twist');
+      const a = h('a', 'key small', `${ICON.play}<span>Open my twist</span>`);
       a.setAttribute('href', r.postUrl);
       a.setAttribute('target', '_top');
       tools.append(a);
@@ -375,12 +602,14 @@ function craftScreen() {
   };
 
   const stage = h('div', 'stage');
-  stage.append(cv.el, net.el);
-  wrap.append(head, stage, coach, pad, tools, post);
+  stage.append(cv.el, net.el, kip.el);
+  wrap.append(head, stage, pad, tools);
   app.append(wrap);
+  setTimeout(() => talk(`Scramble me in up to ${CRAFT_MAX_MOVES} turns. I'll measure how far it <i>really</i> is.`, 5200), 350);
 }
 
 // ---------------------------------------------------------------- boot
+app.innerHTML = `<main class="screen loading"><p class="note">shuffling today's cube…</p></main>`;
 api
   .init()
   .then((d) => {
@@ -388,5 +617,5 @@ api
     startScreen();
   })
   .catch((e) => {
-    app.innerHTML = `<main class="screen"><p>Could not load today’s twist.</p><p class="muted">${String(e)}</p></main>`;
+    app.innerHTML = `<main class="screen loading"><p class="lede">Couldn't load today's twist.</p><p class="small">${String(e)}</p></main>`;
   });
