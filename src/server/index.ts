@@ -35,7 +35,7 @@ async function postData(): Promise<PostData> {
   if (!postId) throw new Error('no post in context');
   const saved = await redis.get(`post:${postId}`);
   if (saved) return JSON.parse(saved) as PostData;
-  const fromContext = (context as unknown as { postData?: PostData }).postData;
+  const fromContext = context.postData as unknown as PostData | undefined;
   if (fromContext?.kind) return fromContext;
   // Fallback: a post we know nothing about shows today's daily.
   return { kind: 'daily', day: dayNumber() };
@@ -54,8 +54,9 @@ async function createPost(title: string, data: PostData): Promise<{ id: string; 
   const post = await reddit.submitCustomPost({
     subredditName,
     title,
-    postData: data as unknown as Record<string, unknown>,
-  } as Parameters<typeof reddit.submitCustomPost>[0]);
+    postData: data as unknown as Record<string, string | number | string[]>,
+    textFallback: { text: `${title}\n\nOpen this post on the Reddit app or new Reddit to play.` },
+  });
   await redis.set(`post:${post.id}`, JSON.stringify(data));
   // One pinned comment per post; players' scores go underneath it as replies.
   try {
@@ -112,10 +113,10 @@ app.post('/api/share', async (req, res) => {
     if (!text) return out({ ok: false, reason: 'Nothing to share.' });
     const postId = context.postId!;
     if (await redis.get(`shared:${postId}:${uid}`)) return out({ ok: false, reason: 'You already shared this one.' });
-    const parent = (await redis.get(`scores:${postId}`)) ?? postId;
+    const parent = ((await redis.get(`scores:${postId}`)) ?? postId) as `t1_${string}` | `t3_${string}`;
     const body = text.split('\n').join('  \n');
     try {
-      await reddit.submitComment({ id: parent, text: body, runAs: 'USER' } as Parameters<typeof reddit.submitComment>[0]);
+      await reddit.submitComment({ id: parent, text: body, runAs: 'USER' });
     } catch {
       // If posting as the player is not allowed, post as the app and credit them.
       await reddit.submitComment({ id: parent, text: `u/${name}  \n${body}` });

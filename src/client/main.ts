@@ -705,9 +705,9 @@ function craftScreen() {
       0,
     );
     if ('postUrl' in r && r.postUrl) {
-      const a = h('a', 'key small', `${ICON.play}<span>Open my twist</span>`);
-      a.setAttribute('href', r.postUrl);
-      a.setAttribute('target', '_top');
+      const a = h('button', 'key small', `${ICON.play}<span>Open my twist</span>`);
+      const url = r.postUrl;
+      a.onclick = () => api.openUrl(url);
       tools.append(a);
     }
   };
