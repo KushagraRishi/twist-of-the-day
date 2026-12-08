@@ -176,9 +176,11 @@ function startScreen() {
   const lede = h(
     'p',
     'lede',
-    p.kind === 'daily'
-      ? `Fix it in <em>${p.par} turns</em>.`
-      : `u/${p.author} twisted it. Fix it in <em>${p.par} turns</em>.`,
+    me.result
+      ? `Done!<br><em>New cube</em> at midnight UTC.`
+      : p.kind === 'daily'
+        ? `Fix it in <em>${p.par} turns</em>.`
+        : `u/${p.author} twisted it. Fix it in <em>${p.par} turns</em>.`,
   );
 
   const playrow = h('div', 'playrow');
@@ -204,7 +206,6 @@ function startScreen() {
   if (data.preview) wrap.append(h('p', 'preview-tag', 'Local preview · scores stay in this browser'));
   app.append(wrap);
 
-  if (me.result) setTimeout(() => kip.say('Done! New cube at midnight UTC.'), 500);
   warm();
 }
 
