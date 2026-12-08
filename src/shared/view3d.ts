@@ -45,9 +45,10 @@ export function turnRotation(move: Move): { axis: Vec; deg: number } {
 export function stickerTransform(s: Sticker, size: number): string {
   const [x, y, z] = toCss(s.pos);
   const [nx, ny, nz] = toCss(s.normal);
-  const tx = x * size + (nx * size) / 2;
-  const ty = y * size + (ny * size) / 2;
-  const tz = z * size + (nz * size) / 2;
+  // Cubie centres are at +-1, half a sticker from the middle; the face is one sticker out.
+  const tx = ((x + nx) * size) / 2;
+  const ty = ((y + ny) * size) / 2;
+  const tz = ((z + nz) * size) / 2;
   const n = s.normal;
   const rot =
     n[2] === 1 ? '' :
@@ -58,7 +59,7 @@ export function stickerTransform(s: Sticker, size: number): string {
   return `translate3d(${tx}px, ${ty}px, ${tz}px) ${rot}`;
 }
 
-/** Stickers that move when this face turns (its 9 plus the 12 around it). */
+/** Stickers that move when this layer turns (its 4 plus the 8 around it). */
 export function layerStickers(face: Face): number[] {
   const n = FRAMES[face].n;
   return STICKERS.filter((s) => s.pos[0] * n[0] + s.pos[1] * n[1] + s.pos[2] * n[2] === 1).map((s) => s.index);

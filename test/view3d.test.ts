@@ -10,23 +10,24 @@ describe('CSS turn animation matches the engine', () => {
       const { axis, deg } = turnRotation(m);
       const R = cssRotate3d(axis, deg);
       const src = MOVE_PERM[m]!;
-      for (let to = 0; to < 54; to++) {
+      for (let to = 0; to < 24; to++) {
         const from = src[to]!;
         if (from === to) continue;
         const a = STICKERS[from]!, b = STICKERS[to]!;
         // Sticker centre in CSS space, rotated, must land on the target sticker centre.
-        const ca = toCss([a.pos[0] + a.normal[0] / 2, a.pos[1] + a.normal[1] / 2, a.pos[2] + a.normal[2] / 2]);
-        const cb = toCss([b.pos[0] + b.normal[0] / 2, b.pos[1] + b.normal[1] / 2, b.pos[2] + b.normal[2] / 2]);
+        const ca = toCss([a.pos[0] + a.normal[0], a.pos[1] + a.normal[1], a.pos[2] + a.normal[2]]);
+        const cb = toCss([b.pos[0] + b.normal[0], b.pos[1] + b.normal[1], b.pos[2] + b.normal[2]]);
         expect(close(mul(R, ca), cb)).toBe(true);
       }
     });
     it(`${m}: the animated layer is exactly the stickers the engine moves`, () => {
       const moved = new Set<number>();
       const src = MOVE_PERM[m]!;
-      for (let i = 0; i < 54; i++) if (src[i] !== i) moved.add(i);
+      for (let i = 0; i < 24; i++) if (src[i] !== i) moved.add(i);
       const layer = new Set(layerStickers(m[0] as never));
       for (const i of moved) expect(layer.has(i)).toBe(true);
-      expect(layer.size).toBe(21); // 9 face + 12 side (centre does not move but turns with it)
+      expect(layer.size).toBe(12); // 4 on the face + 8 around it
+      expect(moved.size).toBe(12);
     });
   }
   it('rotateX(90) matches the spec matrix', () => {

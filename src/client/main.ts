@@ -1,17 +1,16 @@
 import './style.css';
 import type { Crowd, InitResponse, LeaderRow, MyRecord, PuzzleInfo } from '../shared/api';
-import { invertMove, isSolved, makeMove, simplify, SOLVED, type Face, type Move } from '../shared/cube';
+import { invertMove, isSolved, makeMove, simplify, SOLVED, swipeFor, type Face, type Move } from '../shared/cube';
 import { CRAFT_MAX_MOVES, CRAFT_MIN_PAR } from '../shared/daily';
 import { formatTime, shareText, stars as starCount } from '../shared/score';
 import { distanceTable, solve } from '../shared/solver';
 import * as api from './api';
-import { COLOR, COLOR_NAME, CubeView } from './cubeView';
+import { COLOR, CubeView, SIDE_NAME } from './cubeView';
 import { ICON, logo, scribbleArrow, stars as starsSvg } from './icons';
 import { Kip, type Mood } from './kip';
 import { blip, chime, isMuted, setMuted, tock } from './sound';
 
 const app = document.getElementById('app')!;
-const ORDER: Face[] = ['U', 'F', 'R', 'D', 'L', 'B'];
 const KEY_FACE: Record<string, Face> = { u: 'U', f: 'F', r: 'R', d: 'D', l: 'L', b: 'B' };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -28,7 +27,6 @@ const key = (cls: string, html: string, label?: string) => {
   if (label) b.setAttribute('aria-label', label);
   return b;
 };
-const swatch = (f: Face) => `<span class="sw" style="background:${COLOR[f]}"></span>`;
 
 // One keyboard handler at a time; each screen sets its own.
 let onKey: ((e: KeyboardEvent) => void) | null = null;
@@ -64,7 +62,7 @@ const warm = () => setTimeout(() => distanceTable(), 400);
 
 /** A little second cube that always shows the far side of the big one. Tap it to flip. */
 function peek(cv: CubeView) {
-  const mini = new CubeView(cv.getState(), 21, false);
+  const mini = new CubeView(cv.getState(), 31, false);
   mini.el.classList.add('mini');
   const btn = h('button', 'peek');
   btn.setAttribute('aria-label', 'Flip the big cube to see the other side');
@@ -211,102 +209,45 @@ function startScreen() {
 }
 
 // ---------------------------------------------------------------- shared controls
-// Like picking a chess piece: tap a side of the cube, it lights up, and only its
-// two possible turns appear. Nothing else to choose from.
-interface Picker {
-  el: HTMLElement;
-  selected: () => Face | null;
-  select: (f: Face | null) => void;
-  /** Point at one arrow (for hints and the first lesson). */
-  demo: (m: Move | null) => void;
-  /** True once the player has tapped the cube (so timed tips stop talking over them). */
-  touched: () => boolean;
-  arrow: (m: Move) => HTMLElement;
-  onChange: (() => void) | null;
-}
-function turnPicker(cv: CubeView, onTurn: (m: Move) => void, say: (html: string) => void): Picker {
-  const el = h('div', 'picker');
-  const msg = h('div', 'pick-msg', `<span class="l1">${ICON.tap}Tap a side</span>`);
-  const ccw = h('button', 'turn ccw', ICON.ccw);
-  const cw = h('button', 'turn cw', ICON.cw);
-  el.append(ccw, msg, cw);
-  let face: Face | null = null;
-  let touched = false;
-  const api_ = { onChange: null } as Picker;
-  const select = (f: Face | null) => {
-    face = f;
-    el.classList.toggle('on', !!f);
-    cv.highlight(f);
-    if (f) {
-      el.style.setProperty('--c', COLOR[f]);
-      ccw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} side counterclockwise`);
-      cw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} side clockwise`);
-    }
-    for (const b of [cw, ccw]) b.tabIndex = f ? 0 : -1;
-    api_.onChange?.();
-  };
-  ccw.onclick = () => face && onTurn(makeMove(face, 3));
-  cw.onclick = () => face && onTurn(makeMove(face, 1));
-  cv.onTap = (f, middle) => {
-    touched = true;
-    if (f && middle) {
-      // The most common mix-up: trying to move a middle. Say it right when it happens.
-      select(f);
-      say(`${ICON.lock} <b>Middles never move.</b><br>The arrows spin this whole <b>side</b> around it.`);
-      tock(1.15);
-      return;
-    }
-    select(f && f !== face ? f : null); // tap the lit side again (or empty space) to let go
-    if (f) tock(1.15);
-  };
-  select(null);
-  const demo = (m: Move | null) => {
-    for (const b of [cw, ccw]) b.classList.remove('demo');
-    if (m) (m.endsWith("'") ? ccw : cw).classList.add('demo');
-  };
-  api_.el = el;
-  api_.selected = () => face;
-  api_.select = select;
-  api_.demo = demo;
-  api_.touched = () => touched;
-  api_.arrow = (m: Move) => (m.endsWith("'") ? ccw : cw);
-  return api_;
-}
-
-/**
- * The first-time lesson, with no words: a finger points at the side to tap,
- * then at the arrow. It points at the real first move, so following it is progress.
- */
-function fingerGuide(wrap: HTMLElement, cv: CubeView, picker: Picker, m: Move) {
-  const f = m[0] as Face;
-  const finger = h('div', 'finger', ICON.tap);
-  wrap.append(finger);
-  let done = false;
-  const place = () => {
-    if (done) return;
-    const target = picker.selected() === f ? picker.arrow(m) : cv.centreTile(f);
-    const r = target.getBoundingClientRect();
+// The cube is the control: push a sticker and its row or column turns. There are
+// no turn buttons. A ghost finger shows a push when the game needs to teach or hint.
+function ghostFinger(wrap: HTMLElement, cv: CubeView) {
+  const el = h('div', 'finger', ICON.tap);
+  wrap.append(el);
+  let timer = 0;
+  const place = (m: Move) => {
+    const sw = swipeFor(m);
+    if (!sw) return;
     const w = wrap.getBoundingClientRect();
-    finger.style.left = `${r.left - w.left + r.width / 2}px`;
-    finger.style.top = `${r.top - w.top + r.height / 2}px`;
-    finger.classList.add('show');
+    const a = cv.tilePoint(sw.from);
+    const b = cv.tilePoint(sw.to);
+    el.style.left = `${a.x - w.left}px`;
+    el.style.top = `${a.y - w.top}px`;
+    el.style.setProperty('--dx', `${(b.x - a.x) * 1.2}px`);
+    el.style.setProperty('--dy', `${(b.y - a.y) * 1.2}px`);
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
   };
-  const later = () => setTimeout(place, 60);
-  cv.show(f);
-  setTimeout(place, 480);
-  picker.onChange = later;
-  cv.el.addEventListener('pointerup', later);
   return {
-    stop() {
-      done = true;
-      finger.remove();
-      picker.onChange = null;
-      cv.el.removeEventListener('pointerup', later);
+    /** Show the push for this turn, looping, from the home camera. */
+    show(m: Move) {
+      clearTimeout(timer);
+      if (cv.isHome()) place(m);
+      else {
+        el.classList.remove('show');
+        cv.resetView();
+        timer = window.setTimeout(() => place(m), 470);
+      }
+    },
+    hide() {
+      clearTimeout(timer);
+      el.classList.remove('show');
     },
   };
 }
 
-/** Keyboard: U R F D L B turn clockwise, with Shift counterclockwise. */
+/** Keyboard (desktop): U R F D L B turn that layer clockwise, with Shift the other way. */
 function padKeys(onTurn: (m: Move) => void, extra: (e: KeyboardEvent) => void) {
   return (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -334,7 +275,9 @@ function playScreen() {
   let timer = 0;
   let finished = false;
   let warnedOver = false;
-  let guide: { stop: () => void } | null = null;
+  let teaching = false; // first game: the ghost finger shows the first turn
+  let dist = p.par; // turns still needed; Kip cheers when it drops
+  let idle = 0;
 
   const head = h('header', 'bar');
   const tally = h('div', 'tally');
@@ -357,39 +300,52 @@ function playScreen() {
   const stage = h('div', 'stage');
   stage.append(cv.el, net.el, kip.el);
 
+  const nudgeLater = () => {
+    clearTimeout(idle);
+    hintBtn.classList.remove('nudge');
+    idle = window.setTimeout(() => !finished && hintBtn.classList.add('nudge'), 12_000);
+  };
+
   const turn = async (m: Move) => {
     if (finished) return;
-    if (guide) {
-      guide.stop();
-      guide = null;
-      markTaught();
-    }
+    ghost.hide();
+    tip.classList.add('gone');
+    nudgeLater();
     if (!t0) {
       t0 = performance.now();
       timer = window.setInterval(() => (clock.textContent = formatTime(performance.now() - t0)), 250);
       kip.say('');
-      kip.mood('dizzy');
-      picker.demo(null);
     }
     moves = simplify([...moves, m]); // R then R counts as one half turn; R then R' cancels
     paint();
     tally.classList.remove('bump');
     void tally.offsetWidth;
     tally.classList.add('bump');
-    tock(0.9 + ORDER.indexOf(m[0] as Face) * 0.05);
-    kip.bump();
-    if (moves.length > p.par && !warnedOver) {
-      warnedOver = true;
-      talk(`Over par… <b>Undo</b> is free!`, 3200, 'worried');
-    }
-    cv.highlight(m[0] as Face); // the side that spins stays bright, the rest fades
     net.turn(m);
     await cv.turn(m);
-    cv.highlight(picker.selected());
     net.set(cv.getState());
+    // Kip is the feedback: he perks up when the cube got closer, and worries when it got further.
+    const now = solve(cv.getState(), { countCap: 1 });
+    const d = now?.distance ?? dist;
+    tock(d < dist ? 1.25 : d > dist ? 0.75 : 1);
+    kip.bump();
+    if (d && d !== dist) kip.mood(d < dist ? 'happy' : 'worried');
+    dist = d;
+    if (moves.length > p.par && !warnedOver && d) {
+      warnedOver = true;
+      talk('<b>Undo</b> is free!', 2600, 'worried');
+    }
+    if (teaching && d) {
+      // Keep showing the way until the first real step is done (a half turn takes two pushes).
+      if (d < p.par || moves.length >= 3) {
+        teaching = false;
+        markTaught();
+      } else if (now?.solution.length) ghost.show(now.solution[0]!);
+    }
     if (isSolved(cv.getState()) && !finished) {
       finished = true;
       clearInterval(timer);
+      clearTimeout(idle);
       onKey = null;
       cv.celebrate();
       confetti();
@@ -412,25 +368,31 @@ function playScreen() {
     }
   };
 
-  const picker = turnPicker(cv, (m) => void turn(m), (html) => talk(html, 4200, 'think'));
+  cv.onSwipe = (m) => void turn(m);
+  const ghost = ghostFinger(wrap, cv);
+  const tip = h('p', 'swipe-tip', `${ICON.tap}<span>Swipe the cube</span>`);
 
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
   const doUndo = async () => {
     if (finished || !moves.length) return;
+    ghost.hide();
     const m = moves.pop()!;
     paint();
     tock(0.8);
-    if (moves.length <= p.par) kip.mood('dizzy');
     net.turn(invertMove(m));
     await cv.turn(invertMove(m));
     net.set(cv.getState());
+    dist = solve(cv.getState(), { countCap: 1 })?.distance ?? dist;
+    kip.mood('dizzy');
   };
   undo.onclick = doUndo;
   const reset = key('small', `${ICON.reset}<span>Reset</span>`);
   reset.onclick = async () => {
     if (finished || !moves.length) return;
+    ghost.hide();
     moves = [];
+    dist = p.par;
     paint();
     kip.mood('dizzy');
     await cv.set(p.state);
@@ -439,22 +401,16 @@ function playScreen() {
   const hintBtn = key('small hint', `${ICON.bulb}<span>Hint</span>`);
   hintBtn.onclick = () => {
     if (finished) return;
-    const r = solve(cv.getState(), { maxDepth: 8, countCap: 1 });
-    if (!r || !r.solution.length) {
-      talk('Too tangled for me. Try <b>Undo</b> or <b>Reset</b>.', 3600, 'worried');
-      return;
-    }
+    const r = solve(cv.getState(), { countCap: 1 });
+    if (!r || !r.solution.length) return;
     hints++;
-    markTaught();
+    nudgeLater();
+    // No words needed: the ghost finger makes the push.
     const m = r.solution[0]!;
-    const f = m[0] as Face;
-    // Do the first half for them: turn the camera to that side, pick it, and point at the arrow.
-    const times = m.endsWith('2') ? ' <b>twice</b>' : '';
-    cv.show(f);
-    picker.select(f);
-    picker.demo(m);
-    talk(`Psst… tap the arrow that's wiggling${times}.<br><small>${r.distance} to go · hints cap you at 2★</small>`, 5000, 'think');
-    setTimeout(() => picker.demo(null), 2700);
+    ghost.show(m);
+    const twice = m.endsWith('2') ? 'Do it <b>twice</b>.<br>' : '';
+    if (twice || hints === 1) talk(`${twice}${hints === 1 ? '<small>With a hint: 2★ at most</small>' : ''}`, 3200, 'think');
+    window.setTimeout(() => ghost.hide(), 4400);
   };
   tools.append(undo, reset, hintBtn);
 
@@ -463,12 +419,17 @@ function playScreen() {
     if (e.key === '?' || e.key === 'h') hintBtn.click();
   });
 
-  wrap.append(head, stage, picker.el, tools);
+  wrap.append(head, stage, tip, tools);
   app.append(wrap);
+  nudgeLater();
   if (firstTime()) {
-    // First time only: no reading, just follow the finger for the first move.
-    const r = solve(p.state, { maxDepth: 8, countCap: 1 });
-    if (r?.solution.length) guide = fingerGuide(wrap, cv, picker, r.solution[0]!);
+    // First time only: no reading. A ghost finger makes the first push of the real answer.
+    const r = solve(p.state, { countCap: 1 });
+    if (r?.solution.length) {
+      teaching = true;
+      const first = r.solution[0]!;
+      window.setTimeout(() => teaching && !moves.length && ghost.show(first), 500);
+    }
   }
 }
 
@@ -529,7 +490,7 @@ function crowdChart(c: Crowd, mine: number | null, par: number): HTMLElement {
   const faces = Object.entries(c.firstFaces).sort((a, b) => b[1] - a[1]);
   if (faces.length) {
     const [f, n] = faces[0]!;
-    notes.push(`${Math.round((100 * n) / c.players)}% started with ${swatch(f as Face)}${COLOR_NAME[f as Face]}.`);
+    notes.push(`${Math.round((100 * n) / c.players)}% started with the ${SIDE_NAME[f as Face]} layer.`);
   }
   if (notes.length) box.append(h('p', 'fact', notes.join(' ')));
   return box;
@@ -675,7 +636,7 @@ function craftScreen() {
     post.setAttribute('disabled', '');
     setTimeout(() => {
       if (id !== check) return;
-      const r = solve(cv.getState(), { maxDepth: CRAFT_MAX_MOVES, countCap: 64 });
+      const r = solve(cv.getState(), { countCap: 64 });
       par = r?.distance ?? 0;
       tally.innerHTML = `<span class="n">${par}</span><small>true distance</small>`;
       const ok = par >= CRAFT_MIN_PAR;
@@ -693,17 +654,17 @@ function craftScreen() {
       talk(`That's the ${CRAFT_MAX_MOVES}-turn limit!`, 2800, 'worried');
       return;
     }
+    tip.classList.add('gone');
     moves = simplify([...moves, m]);
-    tock(0.9 + ORDER.indexOf(m[0] as Face) * 0.05);
+    tock(1);
     kip.bump();
-    cv.highlight(m[0] as Face);
     net.turn(m);
     await cv.turn(m);
-    cv.highlight(picker.selected());
     net.set(cv.getState());
     measure();
   };
-  const picker = turnPicker(cv, (m) => void turn(m), (html) => talk(html, 4200, 'think'));
+  cv.onSwipe = (m) => void turn(m);
+  const tip = h('p', 'swipe-tip', `${ICON.tap}<span>Swipe to scramble</span>`);
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
   undo.onclick = async () => {
@@ -747,7 +708,7 @@ function craftScreen() {
 
   const stage = h('div', 'stage');
   stage.append(cv.el, net.el, kip.el);
-  wrap.append(head, stage, picker.el, tools);
+  wrap.append(head, stage, tip, tools);
   app.append(wrap);
   setTimeout(() => talk(`Scramble me in up to ${CRAFT_MAX_MOVES} turns. I'll measure how far it <i>really</i> is.`, 5200), 350);
 }

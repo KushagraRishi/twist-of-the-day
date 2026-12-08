@@ -1,7 +1,7 @@
 // The daily puzzle: the date picks a seed, the seed picks a scramble, and the
 // solver proves the scramble is exactly `par` turns from solved before it is used.
 
-import { apply, canFollow, invertSeq, MOVES, SOLVED, type Move, type State } from './cube';
+import { apply, canFollow, invertSeq, SOLVE_MOVES, SOLVED, type Move, type State } from './cube';
 import { solve } from './solver';
 
 export const EPOCH_UTC = Date.UTC(2026, 11, 1); // puzzle #1 = 2026-12-01
@@ -50,7 +50,7 @@ export function randomCanonical(len: number, next: () => number): Move[] {
   const out: Move[] = [];
   let prev: Move | null = null;
   while (out.length < len) {
-    const m = MOVES[Math.floor(next() * MOVES.length)]!;
+    const m = SOLVE_MOVES[Math.floor(next() * SOLVE_MOVES.length)]!;
     if (!canFollow(prev, m)) continue;
     out.push(m);
     prev = m;
@@ -62,7 +62,7 @@ export interface Puzzle {
   id: string; // "daily-12" or "craft-<hash>"
   day: number | null;
   par: number; // proven optimal distance
-  scramble: Move[]; // moves applied to a solved cube to make the puzzle
+  scramble: Move[]; // turns that make this puzzle from a solved cube (for a craft: an equally hard recolouring of it)
   state: State;
   solutions: number; // number of optimal canonical solutions
   attempts: number; // scrambles tried before one was exactly `par` turns away
@@ -74,7 +74,7 @@ export interface Puzzle {
  * "solve in 5" puzzle cannot secretly be solvable in 3. Among candidates it prefers
  * ones with few optimal solutions on harder days (a cleaner "aha").
  */
-export function dailyPuzzle(day: number, salt = 'twist-v1'): Puzzle {
+export function dailyPuzzle(day: number, salt = 'twist-2x2'): Puzzle {
   const par = parForDay(day);
   const next = rng(hashString(`${salt}:${day}`));
   let attempts = 0;
@@ -104,7 +104,7 @@ export function checkCraft(moves: readonly Move[]): CraftCheck {
   if (moves.length === 0) return { ok: false, reason: 'Make a few turns first.' };
   if (moves.length > CRAFT_MAX_MOVES) return { ok: false, reason: `Use at most ${CRAFT_MAX_MOVES} turns.` };
   const state = moves.reduce(apply, SOLVED);
-  const r = solve(state, { maxDepth: CRAFT_MAX_MOVES, countCap: 64 });
+  const r = solve(state, { countCap: 64 });
   if (!r) return { ok: false, reason: 'Too far from solved to check.' };
   if (r.distance < CRAFT_MIN_PAR) {
     return { ok: false, reason: `That cube is only ${r.distance} turn${r.distance === 1 ? '' : 's'} from solved. Make it at least ${CRAFT_MIN_PAR}.` };

@@ -1,14 +1,16 @@
-// Optimal solver for short scrambles.
-// 1. A table of every position within 4 turns of solved, with its exact distance
-//    (46,741 positions, half-turn metric), built once by breadth-first search.
+// Optimal solver for the 2x2 cube.
+// 1. A table of every position within 5 turns of solved, with its exact distance
+//    (12,224 positions, half-turn metric), built once by breadth-first search.
 // 2. IDA* search that uses the table as its heuristic: a position in the table has
-//    its exact distance; a position not in it is at least 5 turns away.
-// Together they find every optimal solution up to depth 9 quickly enough for a
-// browser or a serverless request.
+//    its exact distance; a position not in it is at least 6 turns away.
+// Searches turn only the U, R and F layers (see SOLVE_MOVES), which is enough to
+// reach every position. No 2x2 position is more than 11 turns from solved, so the
+// solver can always answer.
 
-import { apply, canFollow, MOVES, SOLVED, type Move, type State } from './cube';
+import { apply, moveFace, normalize, SOLVE_MOVES, SOLVED, type Move, type State } from './cube';
 
-export const TABLE_DEPTH = 4;
+export const TABLE_DEPTH = 5;
+export const MAX_DISTANCE = 11; // "God's number" for the 2x2 in the half-turn metric
 
 let table: Map<State, number> | null = null;
 
@@ -19,7 +21,7 @@ export function distanceTable(): Map<State, number> {
   for (let d = 1; d <= TABLE_DEPTH; d++) {
     const next: State[] = [];
     for (const s of frontier) {
-      for (const m of MOVES) {
+      for (const m of SOLVE_MOVES) {
         const n = apply(s, m);
         if (!t.has(n)) {
           t.set(n, d);
@@ -35,7 +37,7 @@ export function distanceTable(): Map<State, number> {
 
 /** Lower bound on the distance to solved (exact when within TABLE_DEPTH). */
 export function heuristic(s: State): number {
-  return distanceTable().get(s) ?? TABLE_DEPTH + 1;
+  return distanceTable().get(normalize(s)) ?? TABLE_DEPTH + 1;
 }
 
 export interface SolveResult {
@@ -55,8 +57,9 @@ export interface SolveOptions {
  * Find the optimal distance and all optimal canonical solutions.
  * Returns null if the position is further than maxDepth.
  */
-export function solve(start: State, opts: SolveOptions = {}): SolveResult | null {
-  const maxDepth = opts.maxDepth ?? 9;
+export function solve(startRaw: State, opts: SolveOptions = {}): SolveResult | null {
+  const start = normalize(startRaw); // same turns solve it; see normalize()
+  const maxDepth = opts.maxDepth ?? MAX_DISTANCE;
   const countCap = opts.countCap ?? 10_000;
   const t = distanceTable();
   let nodes = 0;
@@ -77,8 +80,8 @@ export function solve(start: State, opts: SolveOptions = {}): SolveResult | null
         }
         return;
       }
-      for (const m of MOVES) {
-        if (!canFollow(prev, m)) continue;
+      for (const m of SOLVE_MOVES) {
+        if (prev !== null && moveFace(prev) === moveFace(m)) continue;
         path.push(m);
         dfs(apply(s, m), g + 1, m);
         path.pop();
@@ -96,7 +99,7 @@ export function solve(start: State, opts: SolveOptions = {}): SolveResult | null
         distance: bound,
         solution: found[0]!,
         solutions: found.length,
-        firstMoves: MOVES.filter((m) => first.has(m)),
+        firstMoves: SOLVE_MOVES.filter((m) => first.has(m)),
         nodes,
       };
     }
@@ -105,13 +108,13 @@ export function solve(start: State, opts: SolveOptions = {}): SolveResult | null
 }
 
 /** Optimal distance only (cheaper: stops at the first solution). */
-export function distance(start: State, maxDepth = 9): number | null {
+export function distance(start: State, maxDepth = MAX_DISTANCE): number | null {
   const r = solve(start, { maxDepth, countCap: 1 });
   return r ? r.distance : null;
 }
 
 /** One move that keeps the player on an optimal path (for hints), or null if solved / too far. */
-export function hint(s: State, maxDepth = 9): Move | null {
+export function hint(s: State, maxDepth = MAX_DISTANCE): Move | null {
   const r = solve(s, { maxDepth, countCap: 1 });
   return r && r.solution.length ? r.solution[0]! : null;
 }

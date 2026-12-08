@@ -1,18 +1,15 @@
-// The 3D cube, drawn with CSS transforms: 54 sticker tiles, a turning layer
+// The 3D cube, drawn with CSS transforms: 24 sticker tiles, a turning layer
 // animated with the same rotation the engine applies (proven in view3d.test.ts).
+// The cube is the control: push a sticker and its row or column turns.
 
-import { apply, FACES, FRAMES, moveFace, STICKERS, type Face, type Move, type State } from '../shared/cube';
-import { layerStickers, stickerTransform, toCss, turnRotation } from '../shared/view3d';
+import { apply, FRAMES, moveFace, STICKERS, swipeMove, type Face, type Move, type State, type SwipeDir } from '../shared/cube';
+import { layerStickers, stickerTransform, turnRotation } from '../shared/view3d';
 
 export const COLOR: Record<Face, string> = {
   U: '#f4f1e8', D: '#ffd83d', F: '#2ec27e', B: '#3a86ff', R: '#d8283c', L: '#ff8a1c',
 };
-export const COLOR_NAME: Record<Face, string> = {
-  U: 'White', D: 'Yellow', F: 'Green', B: 'Blue', R: 'Red', L: 'Orange',
-};
-export const LETTER: Record<Face, string> = { U: 'W', D: 'Y', F: 'G', B: 'B', R: 'R', L: 'O' };
-/** A small lock on every middle square: middles never move, they name their side. */
-const LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>';
+/** Sides are named by where they are, because on a 2x2 no colour is fixed to a side. */
+export const SIDE_NAME: Record<Face, string> = { U: 'top', D: 'bottom', F: 'front', B: 'back', R: 'right', L: 'left' };
 
 const TURN_MS = 190;
 
@@ -26,12 +23,12 @@ export class CubeView {
   private yaw = -38;
   private pitch = -26;
   private size: number;
-  /** Called when a side is tapped (a press that did not drag). null means empty space. */
-  onTap: ((face: Face | null, middle: boolean) => void) | null = null;
+  /** Called when a finger pushes a sticker: the turn that follows the finger. */
+  onSwipe: ((move: Move) => void) | null = null;
   /** Called whenever the camera moves, so a second view can follow. */
   onView: ((yaw: number, pitch: number, smooth: boolean) => void) | null = null;
 
-  constructor(state: State, size = 54, orbit = true) {
+  constructor(state: State, size = 78, orbit = true) {
     this.state = state;
     this.size = size;
     this.el = document.createElement('div');
@@ -53,7 +50,6 @@ export class CubeView {
       t.style.transform = b;
       const face = document.createElement('i');
       t.appendChild(face);
-      if (s.row === 1 && s.col === 1) t.classList.add('centre');
       this.cube.appendChild(t);
       this.tiles.push(t);
     }
@@ -98,18 +94,33 @@ export class CubeView {
     this.orient(true);
   }
 
-  /** The middle square of a side (for pointing at it). */
-  centreTile(face: Face): HTMLElement {
-    return this.tiles[FACES.indexOf(face) * 9 + 4]!;
+  /** Where a sticker is on screen right now (centre point, in viewport pixels). */
+  tilePoint(i: number): { x: number; y: number } {
+    const r = this.tiles[i]!.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
-  /** Turn the camera so this side can be seen (front view: White, Green, Red; back view: the rest). */
-  show(face: Face) {
-    const back = face === 'D' || face === 'L' || face === 'B';
-    if (back === this.yaw <= -120) return;
-    this.yaw = back ? -38 - 180 : -38;
-    this.pitch = back ? 26 : -26;
-    this.orient(true);
+  /** True when the camera is in its home pose (top, front and right sides showing). */
+  isHome() {
+    return this.yaw === -38 && this.pitch === -26;
+  }
+
+  /**
+   * Which way along its face a drag pushes a sticker. The face's own "right" and
+   * "up" are measured on screen from its neighbouring stickers, so this is right
+   * for any camera angle and with perspective.
+   */
+  private dragDir(i: number, dx: number, dy: number): SwipeDir | null {
+    const s = STICKERS[i]!;
+    const base = i - s.row * 2 - s.col;
+    const at = (row: number, col: number) => this.tilePoint(base + row * 2 + col);
+    const r0 = at(s.row, 0), r1 = at(s.row, 1), u0 = at(1, s.col), u1 = at(0, s.col);
+    const rx = r1.x - r0.x, ry = r1.y - r0.y, ux = u1.x - u0.x, uy = u1.y - u0.y;
+    const det = rx * uy - ry * ux;
+    if (Math.abs(det) < 1e-6) return null; // face seen edge-on
+    const a = (dx * uy - dy * ux) / det; // how far along "right"
+    const b = (rx * dy - ry * dx) / det; // how far along "up"
+    return Math.abs(a) >= Math.abs(b) ? (a > 0 ? 'right' : 'left') : b > 0 ? 'up' : 'down';
   }
 
   /** Spin the camera to show the back faces, or back again. */
@@ -129,12 +140,11 @@ export class CubeView {
   }
 
   private paint() {
-    for (let i = 0; i < 54; i++) {
+    for (let i = 0; i < this.tiles.length; i++) {
       const f = this.state[i] as Face;
       const t = this.tiles[i]!;
       t.style.setProperty('--c', COLOR[f]);
       t.dataset.f = f;
-      if (t.classList.contains('centre')) t.firstElementChild!.innerHTML = `${LOCK}<b>${LETTER[f]}</b>`;
     }
   }
 
@@ -149,17 +159,17 @@ export class CubeView {
       const { axis, deg } = turnRotation(move);
       const layer = layerStickers(moveFace(move));
       const ms = Math.abs(deg) === 180 ? TURN_MS * 1.5 : TURN_MS;
-      // A black plate in the gap between the turning layer and the rest, so the
-      // hollow inside of the cube never shows mid-turn.
+      // A black plate in the cut between the turning layer and the other half, so
+      // the hollow inside of the cube never shows mid-turn. On a 2x2 the cut runs
+      // through the middle of the cube.
       const n = FRAMES[moveFace(move)].n;
-      const c = toCss(n).map((v) => (v * this.size) / 2);
       const rot = n[2] ? '' : n[0] ? 'rotateY(90deg)' : 'rotateX(90deg)';
       const plate = document.createElement('div');
       plate.className = 'plate';
-      const w = this.size * 3 - 4;
+      const w = this.size * 2 - 4;
       plate.style.width = plate.style.height = `${w}px`;
       plate.style.margin = `${-w / 2}px 0 0 ${-w / 2}px`;
-      plate.style.transform = `translate3d(${c[0]}px, ${c[1]}px, ${c[2]}px) ${rot}`;
+      plate.style.transform = rot || 'none';
       this.cube.appendChild(plate);
       for (const i of layer) {
         const t = this.tiles[i]!;
@@ -182,28 +192,32 @@ export class CubeView {
   }
 
   private enableOrbit() {
-    let start: { x: number; y: number; yaw: number; pitch: number; face: Face | null; middle: boolean; moved: boolean } | null = null;
+    let start: { x: number; y: number; yaw: number; pitch: number; tile: number | null } | null = null;
     this.el.addEventListener('pointerdown', (e) => {
       const tile = (e.target as HTMLElement).closest<HTMLElement>('.tile');
-      const face = tile ? STICKERS[Number(tile.dataset.i)]!.face : null;
-      const middle = !!tile?.classList.contains('centre');
-      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, face, middle, moved: false };
+      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, tile: tile ? Number(tile.dataset.i) : null };
       this.el.setPointerCapture(e.pointerId);
     });
     this.el.addEventListener('pointermove', (e) => {
       if (!start) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
-      if (!start.moved && Math.hypot(dx, dy) < 8) return; // a small wobble is still a tap
-      start.moved = true;
+      if (start.tile !== null) {
+        // Finger on a sticker: once it has clearly moved, turn that row or column.
+        if (Math.hypot(dx, dy) < 14) return;
+        const dir = this.dragDir(start.tile, dx, dy);
+        const tile = start.tile;
+        start = null;
+        if (dir) this.onSwipe?.(swipeMove(tile, dir));
+        return;
+      }
+      // Finger beside the cube: look around.
       this.yaw = start.yaw + dx * 0.5;
       this.pitch = Math.max(-80, Math.min(80, start.pitch - dy * 0.5));
       this.orient();
     });
-    this.el.addEventListener('pointerup', () => {
-      if (start && !start.moved) this.onTap?.(start.face, start.middle);
-      start = null;
-    });
-    this.el.addEventListener('pointercancel', () => (start = null));
+    const end = () => (start = null);
+    this.el.addEventListener('pointerup', end);
+    this.el.addEventListener('pointercancel', end);
   }
 }
