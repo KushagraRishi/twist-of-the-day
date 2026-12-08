@@ -5,3 +5,8 @@
 - Crowd stats count only a player's first finish on a puzzle. Logged-out players can play, but their results are not stored.
 - Colour is the main cue. Centre stickers also carry a letter (W, Y, G, B, R, O) to help colour-blind players, but the stickers themselves have no pattern.
 - The daily post is created by the scheduler at 00:01 UTC. If the scheduler fails, a moderator can use the subreddit menu item "Post today's Twist".
+
+## Fonts and art
+- Fonts are bundled, not loaded from a CDN: Newsreader, Caveat (Google Fonts) and Manrope (via @fontsource). All three use the SIL Open Font License 1.1.
+- Kip the mascot, the icons, the stamp and the logo are hand-written SVG made for this project. No stock art and no generated images.
+- Sounds are synthesized in the browser with WebAudio. There are no audio files.
