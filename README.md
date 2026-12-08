@@ -32,7 +32,7 @@ Turning the same face twice in a row counts as one half turn, the standard "half
 npm test
 ```
 
-There are 495 tests. Among them:
+There are 501 tests. Among them:
 
 - Position counts by depth match the known values for the cube group: 1, 18, 243, 3,240, 43,239 and 574,908.
 - The solver gives the exact optimal distance on 120 random scrambles, checked against an independent breadth-first search to depth 5.
