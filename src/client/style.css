@@ -123,19 +123,9 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .scene.win .tile i { animation: shine 0.9s ease-out; }
 @keyframes shine { 40% { filter: brightness(1.3) saturate(1.2); } }
 
-/* the little far-side cube: tap it to flip the big one */
-.peek {
-  position: absolute; right: 0; bottom: 0; width: 96px; height: 104px; padding: 0; border: 0; background: none; cursor: pointer;
-  display: grid; justify-items: center; align-content: end; gap: 0;
-}
-.scene.mini { --k: 1; width: 92px; height: 86px; perspective: 520px; pointer-events: none; }
-.scene.mini::after { left: 24%; right: 24%; bottom: 0; }
-.scene.mini .tile { padding: 2.5px; border-radius: 5px; }
-.scene.mini .tile i { border-radius: 4px; font-size: 0; }
-.peek-label { font: 600 16px/1 var(--hand); color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; transform: rotate(-3deg); }
-.peek-label::after { content: '\21BB'; font: 700 13px/1 var(--sans); }
-.peek:active .scene.mini { transform: scale(.94); }
-.peek:focus-visible { outline-offset: -2px; }
+/* one cube: a round button turns it around to show the far side */
+.key.peek { position: absolute; right: 4px; bottom: 6px; width: 46px; height: 46px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.key.peek .ico { width: 24px; height: 24px; }
 
 /* ---------- Kip ---------- */
 .kip { position: relative; width: 92px; flex: 0 0 auto; }
@@ -342,7 +332,6 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 }
 @media (max-height: 520px) {
   .scene { --k: 0.72; }
-  .peek { transform: scale(.86); transform-origin: bottom right; }
 }
 @media (max-width: 360px) {
 }
@@ -355,9 +344,11 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
   .start .cubebox .kip { width: 70px; left: -14px; }
   .play .stage > .scene { --k: 1.35; }
   .play .kip-sm { width: 84px; }
-  .peek { transform: scale(1.2); transform-origin: bottom right; }
+  .key.peek { width: 54px; height: 54px; }
   .swipe-tip { font-size: 26px; height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+/* craft: the post button keeps one width, so its label can change without the row jumping */
+.craft .tools .key.primary { min-width: 204px; justify-content: center; }

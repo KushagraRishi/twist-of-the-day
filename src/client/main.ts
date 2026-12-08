@@ -60,17 +60,15 @@ function confetti() {
 // Build the solver's distance table in the background so hints are instant later.
 const warm = () => setTimeout(() => distanceTable(), 400);
 
-/** A little second cube that always shows the far side of the big one. Tap it to flip. */
+const FLIP_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
+
+/** One cube only: a round button turns it around to show the far side, and back. */
 function peek(cv: CubeView) {
-  const mini = new CubeView(cv.getState(), 31, false);
-  mini.el.classList.add('mini');
-  const btn = h('button', 'peek');
-  btn.setAttribute('aria-label', 'Flip the big cube to see the other side');
-  btn.append(mini.el, h('span', 'peek-label', 'other side'));
+  const btn = key('small icon-only peek', FLIP_ICON);
+  btn.setAttribute('aria-label', 'Turn the cube around');
   btn.onclick = () => cv.flip();
-  cv.onView = (yaw, pitch, smooth) => mini.setView(yaw + 180, -pitch, smooth);
   cv.setView(-38, -26);
-  return { el: btn, set: (st: Parameters<CubeView['set']>[0]) => void mini.set(st), turn: (m: Move) => void mini.turn(m) };
+  return { el: btn };
 }
 
 const TAUGHT = 'twist-taught';
@@ -331,9 +329,7 @@ function playScreen() {
     tally.classList.remove('bump');
     void tally.offsetWidth;
     tally.classList.add('bump');
-    net.turn(m);
     await cv.turn(m);
-    net.set(cv.getState());
     // Kip is the feedback: he perks up when the cube got closer, and worries when it got further.
     const now = solve(cv.getState(), { countCap: 1 });
     const d = now?.distance ?? dist;
@@ -390,9 +386,7 @@ function playScreen() {
     const m = moves.pop()!;
     paint();
     tock(0.8);
-    net.turn(invertMove(m));
     await cv.turn(invertMove(m));
-    net.set(cv.getState());
     dist = solve(cv.getState(), { countCap: 1 })?.distance ?? dist;
     kip.mood('dizzy');
   };
@@ -406,7 +400,6 @@ function playScreen() {
     paint();
     kip.mood('dizzy');
     await cv.set(p.state);
-    net.set(p.state);
   };
   const hintBtn = key('small hint', `${ICON.bulb}<span>Hint</span>`);
   hintBtn.onclick = () => {
@@ -637,29 +630,30 @@ function craftScreen() {
   const right = h('div', 'right');
   right.append(soundKey());
   head.append(h('div', 'issue', '<strong>Craft</strong><small>for everyone</small>'), tally, right);
-  const post = key('primary', `${ICON.pencil}<span>Post my twist</span>`);
+  const post = key('primary', `${ICON.pencil}<span>Mix it up</span>`);
   post.setAttribute('disabled', '');
   const postLabel = post.querySelector('span')!;
   const tip = h('p', 'swipe-tip', `${ICON.tap}<span>Swipe to mix it up</span>`);
 
   const measure = () => {
     const id = ++check;
-    tally.innerHTML = `<span class="n">${par || '–'}</span><small>turns to fix</small>`;
     post.setAttribute('disabled', '');
+    if (moves.length) tip.classList.add('gone'); // the tip has done its job after one swipe
     setTimeout(() => {
       if (id !== check) return;
       const r = solve(cv.getState(), { countCap: 64 });
       par = r?.distance ?? 0;
-      tally.innerHTML = `<span class="n">${par}</span><small>turns to fix</small>`;
       const ok = par >= CRAFT_MIN_PAR;
+      // Below the minimum the counter reads "1 / 3", so the goal is on screen.
+      tally.innerHTML = `<span class="n">${par}${ok ? '' : `<span> / ${CRAFT_MIN_PAR}</span>`}</span><small>turns to fix</small>`;
       // The button says what to do next, so nobody has to guess why it is off.
-      postLabel.textContent = ok ? 'Post my twist' : 'Mix it up first';
-      tip.classList.toggle('gone', ok);
+      postLabel.textContent = ok ? 'Post my twist' : par ? 'Keep mixing' : 'Mix it up';
+      tip.classList.toggle('gone', ok || moves.length > 0);
       if (moves.length) {
         const paths = r && r.solutions > 1 ? `${r.solutions} perfect paths.` : r ? 'Only <b>one</b> perfect path. Evil!' : '';
         talk(
           ok ? `Others must fix it in <b>${par}</b>. ${paths}`
-            : par ? `Too easy: <b>${par}</b> to fix. Mix more!`
+            : par ? `<b>${par}</b> of ${CRAFT_MIN_PAR}. Keep mixing!`
               : 'That is solved. Mix it up!',
           4200, ok ? 'sly' : 'think',
         );
@@ -677,9 +671,7 @@ function craftScreen() {
     moves = simplify([...moves, m]);
     tock(1);
     kip.bump();
-    net.turn(m);
     await cv.turn(m);
-    net.set(cv.getState());
     measure();
   };
   cv.onSwipe = (m) => void turn(m);
@@ -689,9 +681,7 @@ function craftScreen() {
     if (!moves.length) return;
     tock(0.8);
     const m = invertMove(moves.pop()!);
-    net.turn(m);
     await cv.turn(m);
-    net.set(cv.getState());
     measure();
   };
   const back = key('small', `${ICON.back}<span>Back</span>`);
