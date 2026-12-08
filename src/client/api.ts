@@ -37,14 +37,10 @@ export const share = (text: string) => (preview ? mock.share() : call<ShareRespo
 export const craft = (req: CraftRequest) => (preview ? mock.craft(req) : call<CraftResponse>('/api/craft', req));
 export const isPreview = () => preview;
 
-/** Open another Reddit post from inside the game. */
+/** Open another Reddit post from inside the game (Devvit's navigateTo; the post runs in a sandbox). */
 export function openUrl(url: string) {
   if (preview) return;
-  try {
-    window.top!.location.href = url;
-  } catch {
-    window.open(url, '_blank');
-  }
+  void import('@devvit/web/client').then((d) => d.navigateTo(url)).catch(() => window.open(url, '_blank'));
 }
 
 // ---------------------------------------------------------------------------
