@@ -183,7 +183,7 @@ function startScreen() {
   );
 
   const playrow = h('div', 'playrow');
-  const play = key('primary', `${ICON.play}<span>${me.result ? 'Play again' : 'Play'}</span>`);
+  const play = key('primary', `${ICON.play}<span>${me.result ? 'Practice' : 'Play'}</span>`);
   play.onclick = () => playScreen();
   const row = h('div', 'actions');
   row.append(play);
@@ -197,7 +197,7 @@ function startScreen() {
   const facts = h('p', 'facts');
   const bits: string[] = [];
   if (me.streak) bits.push(`<span>${ICON.flame}${me.streak}-day streak</span>`);
-  bits.push(`<span>${ICON.people}${data.crowd.players} played</span>`);
+  bits.push(data.crowd.players ? `<span>${ICON.people}${data.crowd.players} played</span>` : `<span>${ICON.people}Be the first today</span>`);
   if (data.crowd.players) bits.push(`<span>${ICON.trophy}${Math.round((100 * data.crowd.perfect) / data.crowd.players)}% perfect</span>`);
   facts.innerHTML = bits.join('');
 
@@ -349,7 +349,7 @@ function playScreen() {
         data.top = res.top;
       }
       setTimeout(
-        () => resultScreen(moves.length, ms, res?.stars ?? starCount(moves.length, p.par, hints), hints, moves, res?.rank ?? null),
+        () => resultScreen(moves.length, ms, res?.stars ?? starCount(moves.length, p.par, hints), hints, moves, res?.rank ?? null, false, res?.practice ?? false),
         reduced() ? 400 : 1300,
       );
     }
@@ -397,15 +397,19 @@ function playScreen() {
     markTaught();
     const m = r.solution[0]!;
     const f = m[0] as Face;
-    const dir = m.endsWith("'") ? 'counterclockwise' : m.endsWith('2') ? 'twice' : 'clockwise';
-    talk(`Psst… turn ${faceName(f)} ${dir}.<br><small>${r.distance} to go · hints cap you at 2★</small>`, 5000, 'think');
+    // Point at the exact key rather than saying "clockwise": on the back side that word reads backwards.
+    const ccw = m.endsWith("'");
+    const which = ccw ? 'bottom' : 'top';
+    const times = m.endsWith('2') ? ' <b>twice</b>' : '';
+    talk(`Psst… tap the ${which} ${faceName(f)} key${times}.<br><small>${r.distance} to go · hints cap you at 2★</small>`, 5000, 'think');
     cv.highlight(f);
-    const b = buttons.get(m.endsWith("'") ? `${f}'` : f);
-    b?.classList.add('down');
+    const b = buttons.get(ccw ? `${f}'` : f);
+    buttons.forEach((x) => x.classList.remove('demo'));
+    b?.classList.add('demo');
     setTimeout(() => {
-      cv.highlight(null);
-      b?.classList.remove('down');
-    }, 1400);
+      cv.highlight(hovered);
+      b?.classList.remove('demo');
+    }, 2700);
   };
   tools.append(undo, reset, hintBtn);
 
@@ -501,11 +505,58 @@ function crowdChart(c: Crowd, mine: number | null, par: number): HTMLElement {
 function leaderboard(rows: LeaderRow[]): HTMLElement {
   const ol = h('ol', 'leaders');
   ol.setAttribute('aria-label', 'Top solvers today');
-  rows.slice(0, 5).forEach((r) => ol.append(h('li', '', `<span>u/${r.name}</span><b>${r.moves}</b><em>${formatTime(r.ms)}</em>`)));
+  rows.slice(0, 5).forEach((r) => {
+    const li = h('li', r.name === data.username ? 'me' : '', `<span>u/${r.name}</span><b>${r.moves}</b><em>${formatTime(r.ms)}</em>`);
+    ol.append(li);
+  });
   return ol;
 }
 
-function resultScreen(n: number, ms: number, stars: number, hints: number, moves: Move[], rank: number | null, revisit = false) {
+/** Crowd chart, top 5 and community twists share one spot, as tabs, so all fit in a feed post. */
+function board(n: number, par: number): HTMLElement {
+  const panes: [string, HTMLElement][] = [['Everyone', crowdChart(data.crowd, n, par)]];
+  if (data.top.length) panes.push(['Top 5', leaderboard(data.top)]);
+  const list = craftList();
+  if (list) panes.push(['Community twists', list]);
+  const box = h('section', 'board');
+  if (panes.length === 1) {
+    box.append(panes[0]![1]);
+    return box;
+  }
+  box.classList.add('tabbed');
+  const bar = h('div', 'tabs');
+  bar.setAttribute('role', 'tablist');
+  const tabs = panes.map(([label, pane], i) => {
+    const t = h('button', '', label);
+    t.setAttribute('role', 'tab');
+    t.id = `tab-${i}`;
+    pane.setAttribute('role', 'tabpanel');
+    pane.setAttribute('aria-labelledby', t.id);
+    t.onclick = () => show(i);
+    bar.append(t);
+    return t;
+  });
+  const show = (k: number) => {
+    tabs.forEach((t, i) => {
+      t.setAttribute('aria-selected', String(i === k));
+      t.tabIndex = i === k ? 0 : -1;
+      panes[i]![1].hidden = i !== k;
+    });
+  };
+  bar.addEventListener('keydown', (e) => {
+    const cur = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    const next = e.key === 'ArrowRight' ? cur + 1 : e.key === 'ArrowLeft' ? cur - 1 : -9;
+    if (next === -9) return;
+    const k = (next + tabs.length) % tabs.length;
+    show(k);
+    tabs[k]!.focus();
+  });
+  box.append(bar, ...panes.map((x) => x[1]));
+  show(0);
+  return box;
+}
+
+function resultScreen(n: number, ms: number, stars: number, hints: number, moves: Move[], rank: number | null, revisit = false, practice = false) {
   const p = data.puzzle;
   const me: MyRecord = data.me;
   onKey = null;
@@ -517,7 +568,7 @@ function resultScreen(n: number, ms: number, stars: number, hints: number, moves
 
   const ticket = h('section', 'ticket');
   ticket.setAttribute('aria-label', 'Your result');
-  ticket.append(h('div', 'top', `<span>${p.kind === 'daily' ? `No. ${p.day} · ${weekdayOf(p)}` : `Twist by u/${p.author}`}</span><span>Par ${p.par}</span>`));
+  ticket.append(h('div', 'top', `<span>${p.kind === 'daily' ? `No. ${p.day} · ${weekdayOf(p)}` : `Twist by u/${p.author}`}</span><span>${practice ? 'Practice · ' : ''}Par ${p.par}</span>`));
   const body = h('div', 'tbody');
   const kip = new Kip(perfect ? 'joy' : hints ? 'sly' : 'happy', 'sm');
   const text = h('div', 'ttext');
@@ -530,18 +581,20 @@ function resultScreen(n: number, ms: number, stars: number, hints: number, moves
       `<b>${n}</b> turn${n === 1 ? '' : 's'} · ${formatTime(ms)}${hints ? ` · ${hints} hint${hints > 1 ? 's' : ''}` : ''}${rank ? ` · <b>#${rank}</b> today` : ''}`,
     ),
   );
-  if (perfect && p.solutions > 1) text.append(h('p', 'small', `One of ${p.solutions} perfect paths.`));
+  if (practice) {
+    /* the practice note below says enough */
+  } else if (perfect && p.solutions > 1) text.append(h('p', 'small', `One of ${p.solutions} perfect paths.`));
   else if (perfect) text.append(h('p', 'small', 'The only perfect path. Nice.'));
-  if (me.streak) text.append(h('span', 'streak', `${ICON.flame}${me.streak}-day streak${me.bestStreak > me.streak ? ` · best ${me.bestStreak}` : ''}`));
+  if (practice) text.append(h('p', 'small', 'Practice round. Your first solve is the one that counts.'));
+  else if (me.streak) text.append(h('span', 'streak', `${ICON.flame}${me.streak}-day streak${me.bestStreak > me.streak ? ` · best ${me.bestStreak}` : ''}`));
   body.append(kip.el, text);
   ticket.append(body);
   ticket.insertAdjacentHTML('beforeend', perfect ? stampSvg('PAR!', `★ ${tag} ★ PERFECT `) : stampSvg('Solved', `★ ${tag} ★ ${n} TURNS `));
 
-  wrap.append(masthead(p), ticket, crowdChart(data.crowd, n, p.par));
-  if (data.top.length) wrap.append(leaderboard(data.top));
+  wrap.append(masthead(p), ticket, board(n, p.par));
 
   const row = h('div', 'actions');
-  if (!revisit && moves.length) {
+  if (!revisit && !practice && moves.length) {
     const share = key('primary', `${ICON.share}<span>Share</span>`, 'Share your result in the comments');
     share.onclick = async () => {
       share.setAttribute('disabled', '');
@@ -560,8 +613,6 @@ function resultScreen(n: number, ms: number, stars: number, hints: number, moves
   const again = h('button', 'textlink', 'play it again (just practice)');
   again.onclick = () => playScreen();
   wrap.append(again);
-  const list = craftList();
-  if (list) wrap.append(list);
   app.append(wrap);
 }
 

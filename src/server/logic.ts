@@ -155,9 +155,10 @@ export async function submit(
       }
     }
   }
-  const rank = hints ? null : await kv.zRank(K.lb(p.id), username);
+  // A replay is practice: it never shows a rank, because the rank belongs to the first finish.
+  const rank = hints || !first ? null : await kv.zRank(K.lb(p.id), username);
   return {
-    ok: true, stars: v.stars, moves: v.moves, rank: rank === undefined || rank === null ? null : rank + 1,
+    ok: true, stars: v.stars, moves: v.moves, rank: rank === undefined || rank === null ? null : rank + 1, practice: !first,
     me: await meOf(kv, uid, p.id), crowd: await crowdOf(kv, p.id), top: await topOf(kv, p.id),
   };
 }
