@@ -66,8 +66,12 @@ describe('server: submit', () => {
   });
   it('only the first finish counts for crowd stats and the leaderboard', async () => {
     const kv = memKV();
-    await submit(kv, daily, 't2_a', 'alice', { moves: ['R', "R'", ...best()], ms: 50_000, hints: 0 });
+    const first = await submit(kv, daily, 't2_a', 'alice', { moves: ['R', "R'", ...best()], ms: 50_000, hints: 0 });
+    expect(first.practice).toBe(false);
+    expect(first.rank).toBe(1);
     const again = await submit(kv, daily, 't2_a', 'alice', { moves: best(), ms: 10_000, hints: 0 });
+    expect(again.practice).toBe(true);
+    expect(again.rank).toBeNull(); // a replay never shows the first finish's rank next to its own moves
     expect(again.crowd.players).toBe(1);
     expect(again.me.result!.moves).toBe(best().length + 2);
     expect(again.me.played).toBe(1);

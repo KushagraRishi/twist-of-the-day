@@ -63,7 +63,8 @@ export interface SubmitResponse {
   reason?: string;
   stars: number;
   moves: number;
-  rank: number | null; // 1-based place among players of this puzzle
+  rank: number | null; // 1-based place among players of this puzzle (first, hint-free finish only)
+  practice?: boolean; // true when this was a replay: only the first finish counts
   me: MyRecord;
   crowd: Crowd;
   top: LeaderRow[];

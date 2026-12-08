@@ -97,7 +97,8 @@ const mock = {
     const v = verify(p.state, req.moves, p.par, req.hints);
     const st = load();
     if (!v.ok) return { ok: false, reason: v.reason, stars: 0, moves: 0, rank: null, me: st.me, crowd: st.crowd, top: [] };
-    if (st.me.lastDay !== d) {
+    const first = st.me.lastDay !== d;
+    if (first) {
       st.me.streak = st.me.lastDay === d - 1 ? st.me.streak + 1 : 1;
       st.me.bestStreak = Math.max(st.me.bestStreak, st.me.streak);
       st.me.played++;
@@ -108,12 +109,18 @@ const mock = {
       const f = req.moves[0]![0]!;
       st.crowd.firstFaces[f] = (st.crowd.firstFaces[f] ?? 0) + 1;
     }
-    st.me.result = { moves: v.moves, ms: req.ms, stars: v.stars, hints: req.hints };
-    st.scores.push({ name: 'you', moves: v.moves, ms: req.ms });
-    st.scores.sort((a, b) => rankScore(a.moves, a.ms) - rankScore(b.moves, b.ms));
+    let rank: number | null = null;
+    if (first) {
+      st.me.result = { moves: v.moves, ms: req.ms, stars: v.stars, hints: req.hints };
+      if (!req.hints) {
+        st.scores.push({ name: 'you', moves: v.moves, ms: req.ms });
+        st.scores.sort((a, b) => rankScore(a.moves, a.ms) - rankScore(b.moves, b.ms));
+        rank = st.scores.findIndex((s) => s.name === 'you') + 1;
+      }
+    }
     save(st);
     void applyAll;
-    return { ok: true, stars: v.stars, moves: v.moves, rank: 1, me: st.me, crowd: st.crowd, top: st.scores.slice(0, 5) };
+    return { ok: true, stars: v.stars, moves: v.moves, rank, practice: !first, me: st.me, crowd: st.crowd, top: st.scores.slice(0, 5) };
   },
   async share(): Promise<ShareResponse> {
     return { ok: true };
