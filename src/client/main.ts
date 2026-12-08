@@ -173,26 +173,14 @@ function startScreen() {
   const stage = h('div', 'stage');
   const cubeBox = h('div', 'cubebox');
   cubeBox.append(cv.el, kip.el);
-  const howto = h(
-    'div',
-    'howto',
-    `<h2>How to play</h2>
-    <ol>
-      <li><span><b>Tap a side</b> of the cube. It lights up.</span></li>
-      <li><span><b>Tap an arrow</b> to spin that side.</span></li>
-      <li><span>Make <b>every side one color</b> in ${p.par} turns.</span></li>
-    </ol>
-    <p class="lockline">${ICON.lock}<span><b>Middle squares never move.</b> Only the outer sides spin.</span></p>
-    <p class="tipline">Drag the cube to see the back.</p>`,
-  );
-  stage.append(cubeBox, howto);
+  stage.append(cubeBox);
 
   const lede = h(
     'p',
     'lede',
     p.kind === 'daily'
-      ? `This cube is <em>${p.par} turns</em> from solved. Fix it in ${p.par}.`
-      : `u/${p.author} twisted this cube. It is <em>${p.par} turns</em> from solved.`,
+      ? `Fix it in <em>${p.par} turns</em>.`
+      : `u/${p.author} twisted it. Fix it in <em>${p.par} turns</em>.`,
   );
 
   const playrow = h('div', 'playrow');
@@ -233,16 +221,18 @@ interface Picker {
   demo: (m: Move | null) => void;
   /** True once the player has tapped the cube (so timed tips stop talking over them). */
   touched: () => boolean;
+  arrow: (m: Move) => HTMLElement;
+  onChange: (() => void) | null;
 }
 function turnPicker(cv: CubeView, onTurn: (m: Move) => void, say: (html: string) => void): Picker {
   const el = h('div', 'picker');
-  const msg = h('div', 'pick-msg', `<span class="l1">${ICON.tap}Tap a side of the cube</span><span class="l2">${ICON.lock}Middles never move</span>`);
+  const msg = h('div', 'pick-msg', `<span class="l1">${ICON.tap}Tap a side</span>`);
   const ccw = h('button', 'turn ccw', ICON.ccw);
   const cw = h('button', 'turn cw', ICON.cw);
-  const mid = h('p', 'pick-on', 'Spin this side<br>this way or that way');
-  el.append(ccw, msg, mid, cw);
+  el.append(ccw, msg, cw);
   let face: Face | null = null;
   let touched = false;
+  const api_ = { onChange: null } as Picker;
   const select = (f: Face | null) => {
     face = f;
     el.classList.toggle('on', !!f);
@@ -253,6 +243,7 @@ function turnPicker(cv: CubeView, onTurn: (m: Move) => void, say: (html: string)
       cw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} side clockwise`);
     }
     for (const b of [cw, ccw]) b.tabIndex = f ? 0 : -1;
+    api_.onChange?.();
   };
   ccw.onclick = () => face && onTurn(makeMove(face, 3));
   cw.onclick = () => face && onTurn(makeMove(face, 1));
@@ -273,7 +264,46 @@ function turnPicker(cv: CubeView, onTurn: (m: Move) => void, say: (html: string)
     for (const b of [cw, ccw]) b.classList.remove('demo');
     if (m) (m.endsWith("'") ? ccw : cw).classList.add('demo');
   };
-  return { el, selected: () => face, select, demo, touched: () => touched };
+  api_.el = el;
+  api_.selected = () => face;
+  api_.select = select;
+  api_.demo = demo;
+  api_.touched = () => touched;
+  api_.arrow = (m: Move) => (m.endsWith("'") ? ccw : cw);
+  return api_;
+}
+
+/**
+ * The first-time lesson, with no words: a finger points at the side to tap,
+ * then at the arrow. It points at the real first move, so following it is progress.
+ */
+function fingerGuide(wrap: HTMLElement, cv: CubeView, picker: Picker, m: Move) {
+  const f = m[0] as Face;
+  const finger = h('div', 'finger', ICON.tap);
+  wrap.append(finger);
+  let done = false;
+  const place = () => {
+    if (done) return;
+    const target = picker.selected() === f ? picker.arrow(m) : cv.centreTile(f);
+    const r = target.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    finger.style.left = `${r.left - w.left + r.width / 2}px`;
+    finger.style.top = `${r.top - w.top + r.height / 2}px`;
+    finger.classList.add('show');
+  };
+  const later = () => setTimeout(place, 60);
+  cv.show(f);
+  setTimeout(place, 480);
+  picker.onChange = later;
+  cv.el.addEventListener('pointerup', later);
+  return {
+    stop() {
+      done = true;
+      finger.remove();
+      picker.onChange = null;
+      cv.el.removeEventListener('pointerup', later);
+    },
+  };
 }
 
 /** Keyboard: U R F D L B turn clockwise, with Shift counterclockwise. */
@@ -304,6 +334,7 @@ function playScreen() {
   let timer = 0;
   let finished = false;
   let warnedOver = false;
+  let guide: { stop: () => void } | null = null;
 
   const head = h('header', 'bar');
   const tally = h('div', 'tally');
@@ -328,6 +359,11 @@ function playScreen() {
 
   const turn = async (m: Move) => {
     if (finished) return;
+    if (guide) {
+      guide.stop();
+      guide = null;
+      markTaught();
+    }
     if (!t0) {
       t0 = performance.now();
       timer = window.setInterval(() => (clock.textContent = formatTime(performance.now() - t0)), 250);
@@ -430,19 +466,9 @@ function playScreen() {
   wrap.append(head, stage, picker.el, tools);
   app.append(wrap);
   if (firstTime()) {
-    // One short lesson, the first time only: tap a side, then an arrow.
-    setTimeout(() => talk(`Fix me in <b>${p.par} turns</b>.<br>Tap a <b>side</b>, then an <b>arrow</b>.`, 4600, 'think'), 450);
-    setTimeout(() => {
-      if (moves.length || finished || picker.touched()) return;
-      talk(`${ICON.lock} <b>Middles never move.</b><br>Only the outer sides spin.`, 4200, 'think');
-    }, 5200);
-    setTimeout(() => {
-      markTaught();
-      if (moves.length || finished || picker.touched()) return;
-      talk('Drag to look around. The little cube shows the back.', 4200, 'dizzy');
-    }, 9600);
-  } else {
-    setTimeout(() => talk(`Fix me in <b>${p.par} turns</b>. Tap a side, then an arrow.`, 3400), 350);
+    // First time only: no reading, just follow the finger for the first move.
+    const r = solve(p.state, { maxDepth: 8, countCap: 1 });
+    if (r?.solution.length) guide = fingerGuide(wrap, cv, picker, r.solution[0]!);
   }
 }
 

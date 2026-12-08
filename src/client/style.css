@@ -185,6 +185,7 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 
 /* ---------- start screen ---------- */
 .start { justify-content: space-between; }
+.start .lede { font-size: 25px; max-width: none; margin-top: 6px; }
 .start .stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; flex: 0 0 auto; width: 100%; }
 .cubebox { position: relative; flex: 0 0 auto; padding-left: 26px; }
 .start .cubebox .kip { position: absolute; left: -6px; bottom: -4px; width: 54px; }
@@ -234,8 +235,13 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 @keyframes nudge { 50% { transform: translateY(-3px) rotate(-8deg); } }
 .picker .turn { display: none; }
 .picker.on .pick-msg { display: none; }
-.pick-on { display: none; margin: 0; font: 600 16px/1.05 var(--hand); color: var(--ink-2); }
-.picker.on .pick-on { display: block; }
+.finger { position: absolute; left: 0; top: 0; width: 58px; height: 58px; margin: -8px 0 0 -28px; pointer-events: none; z-index: 30; opacity: 0;
+  transition: left .35s cubic-bezier(.2, .8, .2, 1), top .35s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+.finger.show { opacity: 1; }
+.finger .ico { width: 58px; height: 58px; fill: #fff; stroke-width: 1.8; filter: drop-shadow(0 3px 0 rgba(31, 27, 45, .35)); animation: fingertap 1.1s ease-in-out infinite; }
+.finger::before { content: ''; position: absolute; left: 28px; top: 8px; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid var(--ink); opacity: 0; animation: tapring 1.1s ease-out infinite; }
+@keyframes fingertap { 0%, 100% { transform: translate(6px, 10px); } 45% { transform: none; } }
+@keyframes tapring { 40% { transform: scale(.4); opacity: 0; } 50% { opacity: .8; } 100% { transform: scale(1.3); opacity: 0; } }
 .picker.on .turn { display: grid; animation: popin .16s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes popin { from { transform: scale(.6); opacity: 0; } }
 .turn {
@@ -375,7 +381,7 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 /* ---------- wide and tall (Reddit on desktop gives the post about 900 x 670) ---------- */
 @media (min-width: 700px) and (min-height: 600px) {
   .start { max-width: 720px; }
-  .start .lede { font-size: 23px; max-width: none; }
+  .start .lede { font-size: 28px; max-width: none; }
   .start .scene.hero { --k: 0.95; }
   .start .stage { gap: 26px; }
   .start .cubebox .kip { width: 70px; left: -14px; }
