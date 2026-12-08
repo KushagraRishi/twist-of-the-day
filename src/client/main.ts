@@ -26,6 +26,23 @@ function toast(msg: string) {
   setTimeout(() => t.remove(), 2600);
 }
 
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = h('div', 'confetti');
+  const colors = Object.values(COLOR);
+  for (let i = 0; i < 70; i++) {
+    const b = h('b');
+    b.style.left = `${Math.random() * 100}%`;
+    b.style.background = colors[i % colors.length]!;
+    b.style.setProperty('--dx', `${(Math.random() - 0.5) * 160}px`);
+    b.style.setProperty('--r', `${Math.random() * 720 - 360}deg`);
+    b.style.animationDelay = `${Math.random() * 0.35}s`;
+    box.append(b);
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 2400);
+}
+
 // Build the solver's distance table in the background so hints are instant later.
 const warm = () => setTimeout(() => distanceTable(), 400);
 
@@ -136,6 +153,8 @@ function playScreen() {
     if (isSolved(cv.getState()) && !finished) {
       finished = true;
       clearInterval(timer);
+      cv.celebrate();
+      confetti();
       const ms = performance.now() - t0;
       const res = await api.submit({ moves, ms, hints }).catch(() => null);
       if (res && !res.ok) {
@@ -146,7 +165,7 @@ function playScreen() {
         data.crowd = res.crowd;
         data.top = res.top;
       }
-      setTimeout(() => resultScreen(moves.length, ms, res?.stars ?? starCount(moves.length, p.par, hints), hints, moves, res?.rank ?? null), 450);
+      setTimeout(() => resultScreen(moves.length, ms, res?.stars ?? starCount(moves.length, p.par, hints), hints, moves, res?.rank ?? null), 1100);
     }
   };
 
