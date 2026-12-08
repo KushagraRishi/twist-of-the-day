@@ -630,20 +630,30 @@ function craftScreen() {
   head.append(h('div', 'issue', '<strong>Craft</strong><small>for everyone</small>'), tally, right);
   const post = key('primary', `${ICON.pencil}<span>Post my twist</span>`);
   post.setAttribute('disabled', '');
+  const postLabel = post.querySelector('span')!;
+  const tip = h('p', 'swipe-tip', `${ICON.tap}<span>Swipe to mix it up</span>`);
 
   const measure = () => {
     const id = ++check;
-    tally.innerHTML = `<span class="n">${par || '–'}</span><small>true distance</small>`;
+    tally.innerHTML = `<span class="n">${par || '–'}</span><small>turns to fix</small>`;
     post.setAttribute('disabled', '');
     setTimeout(() => {
       if (id !== check) return;
       const r = solve(cv.getState(), { countCap: 64 });
       par = r?.distance ?? 0;
-      tally.innerHTML = `<span class="n">${par}</span><small>true distance</small>`;
+      tally.innerHTML = `<span class="n">${par}</span><small>turns to fix</small>`;
       const ok = par >= CRAFT_MIN_PAR;
+      // The button says what to do next, so nobody has to guess why it is off.
+      postLabel.textContent = ok ? 'Post my twist' : 'Mix it up first';
+      tip.classList.toggle('gone', ok);
       if (moves.length) {
         const paths = r && r.solutions > 1 ? `${r.solutions} perfect paths.` : r ? 'Only <b>one</b> perfect path. Evil!' : '';
-        talk(ok ? `Par <b>${par}</b>. ${paths}` : `Only <b>${par}</b> away. Needs ${CRAFT_MIN_PAR}+ to post.`, 4200, ok ? 'sly' : 'think');
+        talk(
+          ok ? `Others must fix it in <b>${par}</b>. ${paths}`
+            : par ? `Too easy: <b>${par}</b> to fix. Mix more!`
+              : 'That is solved. Mix it up!',
+          4200, ok ? 'sly' : 'think',
+        );
       }
       if (ok) post.removeAttribute('disabled');
     }, 30);
@@ -655,7 +665,6 @@ function craftScreen() {
       talk(`That's the ${CRAFT_MAX_MOVES}-turn limit!`, 2800, 'worried');
       return;
     }
-    tip.classList.add('gone');
     moves = simplify([...moves, m]);
     tock(1);
     kip.bump();
@@ -665,7 +674,6 @@ function craftScreen() {
     measure();
   };
   cv.onSwipe = (m) => void turn(m);
-  const tip = h('p', 'swipe-tip', `${ICON.tap}<span>Swipe to scramble</span>`);
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
   undo.onclick = async () => {
@@ -711,7 +719,7 @@ function craftScreen() {
   stage.append(cv.el, net.el, kip.el);
   wrap.append(head, stage, tip, tools);
   app.append(wrap);
-  setTimeout(() => talk(`Scramble me in up to ${CRAFT_MAX_MOVES} turns. I'll measure how far it <i>really</i> is.`, 5200), 350);
+  setTimeout(() => talk('Mix it up, then post it. <b>Others fix it.</b>', 5200), 350);
 }
 
 // ---------------------------------------------------------------- boot

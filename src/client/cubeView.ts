@@ -3,7 +3,11 @@
 // The cube is the control: push a sticker and its row or column turns.
 
 import { apply, FRAMES, moveFace, STICKERS, swipeMove, type Face, type Move, type State, type SwipeDir } from '../shared/cube';
+import type { Vec } from '../shared/cube';
 import { layerStickers, stickerTransform, turnRotation } from '../shared/view3d';
+
+/** A layer held part-way through a turn by a finger. */
+type Drag = { move: Move; layer: number[]; axis: Vec; deg: number; plate: HTMLElement; angle: number; vx: number; vy: number; len2: number };
 
 export const COLOR: Record<Face, string> = {
   U: '#f4f1e8', D: '#ffd83d', F: '#2ec27e', B: '#3a86ff', R: '#d8283c', L: '#ff8a1c',
@@ -23,6 +27,9 @@ export class CubeView {
   private yaw = -38;
   private pitch = -26;
   private size: number;
+  private busy = 0; // turns still playing
+  private drag: Drag | null = null; // a layer the finger is holding right now
+  private pre: Drag | null = null; // a released layer, waiting for turn() to finish it
   /** Called when a finger pushes a sticker: the turn that follows the finger. */
   onSwipe: ((move: Move) => void) | null = null;
   /** Called whenever the camera moves, so a second view can follow. */
@@ -78,7 +85,8 @@ export class CubeView {
 
   /** Animate one turn. Turns queue up, so fast taps play in order. */
   turn(move: Move): Promise<void> {
-    this.queue = this.queue.then(() => this.animate(move));
+    this.busy++;
+    this.queue = this.queue.then(() => this.animate(move)).then(() => void this.busy--);
     return this.queue;
   }
 
@@ -110,7 +118,7 @@ export class CubeView {
    * "up" are measured on screen from its neighbouring stickers, so this is right
    * for any camera angle and with perspective.
    */
-  private dragDir(i: number, dx: number, dy: number): SwipeDir | null {
+  private dragDir(i: number, dx: number, dy: number): { dir: SwipeDir; vx: number; vy: number } | null {
     const s = STICKERS[i]!;
     const base = i - s.row * 2 - s.col;
     const at = (row: number, col: number) => this.tilePoint(base + row * 2 + col);
@@ -120,7 +128,51 @@ export class CubeView {
     if (Math.abs(det) < 1e-6) return null; // face seen edge-on
     const a = (dx * uy - dy * ux) / det; // how far along "right"
     const b = (rx * dy - ry * dx) / det; // how far along "up"
-    return Math.abs(a) >= Math.abs(b) ? (a > 0 ? 'right' : 'left') : b > 0 ? 'up' : 'down';
+    // The step vector is how far one sticker reaches on screen in that direction.
+    if (Math.abs(a) >= Math.abs(b)) return a > 0 ? { dir: 'right', vx: rx, vy: ry } : { dir: 'left', vx: -rx, vy: -ry };
+    return b > 0 ? { dir: 'up', vx: ux, vy: uy } : { dir: 'down', vx: -ux, vy: -uy };
+  }
+
+  /** A black plate in the cut, so the hollow inside of the cube never shows mid-turn. */
+  private addPlate(face: Face): HTMLElement {
+    const n = FRAMES[face].n;
+    const rot = n[2] ? '' : n[0] ? 'rotateY(90deg)' : 'rotateX(90deg)';
+    const plate = document.createElement('div');
+    plate.className = 'plate';
+    const w = this.size * 2 - 4;
+    plate.style.width = plate.style.height = `${w}px`;
+    plate.style.margin = `${-w / 2}px 0 0 ${-w / 2}px`;
+    plate.style.transform = rot || 'none';
+    this.cube.appendChild(plate);
+    return plate;
+  }
+
+  /** Hold a layer at an angle (ms 0), or glide it there. */
+  private setLayer(layer: number[], axis: Vec, deg: number, ms: number) {
+    for (const i of layer) {
+      const t = this.tiles[i]!;
+      t.style.transition = ms ? `transform ${ms}ms cubic-bezier(.3,.7,.3,1)` : 'none';
+      t.style.transform = `rotate3d(${axis.join(',')},${deg}deg) ${this.base[i]}`;
+    }
+  }
+
+  private restLayer(layer: number[]) {
+    for (const i of layer) {
+      const t = this.tiles[i]!;
+      t.style.transition = 'none';
+      t.style.transform = this.base[i]!;
+    }
+  }
+
+  /** Let go of a held layer without turning: it glides back. */
+  private dropDrag(g: Drag) {
+    this.busy++;
+    this.setLayer(g.layer, g.axis, 0, 140);
+    setTimeout(() => {
+      this.restLayer(g.layer);
+      g.plate.remove();
+      this.busy--;
+    }, 150);
   }
 
   /** Spin the camera to show the back faces, or back again. */
@@ -158,31 +210,25 @@ export class CubeView {
     return new Promise((done) => {
       const { axis, deg } = turnRotation(move);
       const layer = layerStickers(moveFace(move));
-      const ms = Math.abs(deg) === 180 ? TURN_MS * 1.5 : TURN_MS;
-      // A black plate in the cut between the turning layer and the other half, so
-      // the hollow inside of the cube never shows mid-turn. On a 2x2 the cut runs
-      // through the middle of the cube.
-      const n = FRAMES[moveFace(move)].n;
-      const rot = n[2] ? '' : n[0] ? 'rotateY(90deg)' : 'rotateX(90deg)';
-      const plate = document.createElement('div');
-      plate.className = 'plate';
-      const w = this.size * 2 - 4;
-      plate.style.width = plate.style.height = `${w}px`;
-      plate.style.margin = `${-w / 2}px 0 0 ${-w / 2}px`;
-      plate.style.transform = rot || 'none';
-      this.cube.appendChild(plate);
-      for (const i of layer) {
-        const t = this.tiles[i]!;
-        t.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.3,1)`;
-        t.style.transform = `rotate3d(${axis.join(',')},${deg}deg) ${this.base[i]}`;
+      let ms = Math.abs(deg) === 180 ? TURN_MS * 1.5 : TURN_MS;
+      let plate: HTMLElement;
+      const pre = this.pre;
+      this.pre = null;
+      if (pre && pre.move === move) {
+        // The finger already carried this layer part of the way: finish from there.
+        plate = pre.plate;
+        ms = Math.max(70, Math.round(TURN_MS * (1 - Math.abs(pre.angle / deg))));
+      } else {
+        if (pre) {
+          this.restLayer(pre.layer);
+          pre.plate.remove();
+        }
+        plate = this.addPlate(moveFace(move));
       }
+      this.setLayer(layer, axis, deg, ms);
       setTimeout(() => {
         this.state = apply(this.state, move);
-        for (const i of layer) {
-          const t = this.tiles[i]!;
-          t.style.transition = 'none';
-          t.style.transform = this.base[i]!;
-        }
+        this.restLayer(layer);
         plate.remove();
         this.paint();
         void this.cube.offsetWidth; // commit before the next turn starts
@@ -192,23 +238,44 @@ export class CubeView {
   }
 
   private enableOrbit() {
-    let start: { x: number; y: number; yaw: number; pitch: number; tile: number | null } | null = null;
+    let start: { x: number; y: number; t: number; yaw: number; pitch: number; tile: number | null } | null = null;
     this.el.addEventListener('pointerdown', (e) => {
       const tile = (e.target as HTMLElement).closest<HTMLElement>('.tile');
-      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, tile: tile ? Number(tile.dataset.i) : null };
-      this.el.setPointerCapture(e.pointerId);
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), yaw: this.yaw, pitch: this.pitch, tile: tile ? Number(tile.dataset.i) : null };
+      try {
+        this.el.setPointerCapture(e.pointerId);
+      } catch {
+        /* a pointer that is already gone: the drag still works inside the cube */
+      }
     });
     this.el.addEventListener('pointermove', (e) => {
       if (!start) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
       if (start.tile !== null) {
-        // Finger on a sticker: once it has clearly moved, turn that row or column.
-        if (Math.hypot(dx, dy) < 14) return;
-        const dir = this.dragDir(start.tile, dx, dy);
-        const tile = start.tile;
-        start = null;
-        if (dir) this.onSwipe?.(swipeMove(tile, dir));
+        // Finger on a sticker: once it has clearly moved, its row or column follows the finger.
+        if (!this.drag) {
+          if (Math.hypot(dx, dy) < 14) return;
+          const d = this.dragDir(start.tile, dx, dy);
+          if (!d) return void (start = null);
+          const move = swipeMove(start.tile, d.dir);
+          if (this.busy || this.pre) {
+            // A turn is still playing: queue this one as a plain swipe.
+            start = null;
+            this.onSwipe?.(move);
+            return;
+          }
+          const { axis, deg } = turnRotation(move);
+          this.drag = {
+            move, axis, deg, angle: 0, vx: d.vx, vy: d.vy, len2: d.vx * d.vx + d.vy * d.vy || 1,
+            layer: layerStickers(moveFace(move)), plate: this.addPlate(moveFace(move)),
+          };
+        }
+        const g = this.drag;
+        // Pushing a sticker one and a half stickers far is a full quarter turn.
+        const p = Math.max(0, Math.min(1, (dx * g.vx + dy * g.vy) / g.len2 / 1.5));
+        g.angle = p * g.deg;
+        this.setLayer(g.layer, g.axis, g.angle, 0);
         return;
       }
       // Finger beside the cube: look around.
@@ -216,8 +283,25 @@ export class CubeView {
       this.pitch = Math.max(-80, Math.min(80, start.pitch - dy * 0.5));
       this.orient();
     });
-    const end = () => (start = null);
-    this.el.addEventListener('pointerup', end);
-    this.el.addEventListener('pointercancel', end);
+    const end = (cancelled: boolean) => {
+      const g = this.drag;
+      this.drag = null;
+      if (g && start) {
+        const quick = performance.now() - start.t < 350; // a flick counts even if it was short
+        if (!cancelled && (Math.abs(g.angle / g.deg) >= 0.3 || quick)) {
+          this.pre = g;
+          this.onSwipe?.(g.move);
+          // If nobody took the turn (the game is over, say), put the layer back.
+          setTimeout(() => {
+            if (this.pre !== g) return;
+            this.pre = null;
+            this.dropDrag(g);
+          }, 80);
+        } else this.dropDrag(g);
+      }
+      start = null;
+    };
+    this.el.addEventListener('pointerup', () => end(false));
+    this.el.addEventListener('pointercancel', () => end(true));
   }
 }
