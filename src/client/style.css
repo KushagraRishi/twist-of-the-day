@@ -185,10 +185,18 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 
 /* ---------- start screen ---------- */
 .start { justify-content: space-between; }
-.start .stage { position: relative; display: flex; align-items: flex-end; justify-content: center; margin: 2px 0; flex: 0 0 auto; width: auto; }
-.start .stage .kip { position: absolute; left: -58px; bottom: -6px; }
-.start .stage .kip { left: -74px; }
-.start .stage .kip .bubble { left: -46px; bottom: 90%; min-width: 0; width: 128px; font-size: 17px; border-radius: 16px 16px 4px 16px; transform-origin: 100% 100%; }
+.start .stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; flex: 0 0 auto; width: 100%; }
+.cubebox { position: relative; flex: 0 0 auto; padding-left: 26px; }
+.start .cubebox .kip { position: absolute; left: -6px; bottom: -4px; width: 54px; }
+.howto { flex: 1 1 0; max-width: 250px; text-align: left; background: var(--card); border: 2.5px solid var(--ink); border-radius: 14px; padding: 9px 11px 8px; box-shadow: 0 3px 0 var(--ink); transform: rotate(.6deg); }
+.howto h2 { margin: 0 0 5px; font: 800 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.howto ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 5px; }
+.howto li { counter-increment: s; display: grid; grid-template-columns: 19px 1fr; gap: 6px; align-items: start; font: 500 14px/1.25 var(--sans); }
+.howto li::before { content: counter(s); display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: var(--yellow); border: 2px solid var(--ink); font: 800 11px/1 var(--sans); box-sizing: border-box; }
+.howto .lockline { margin: 7px 0 0; display: grid; grid-template-columns: 19px 1fr; gap: 6px; font: 500 13px/1.25 var(--sans); padding-top: 6px; border-top: 1.5px dashed var(--line); }
+.howto .lockline .ico { width: 17px; height: 17px; justify-self: center; }
+.howto .tipline { margin: 4px 0 0 25px; font: 600 15px/1.1 var(--hand); color: var(--ink-2); }
+.start .stage .kip .bubble { left: 0; bottom: 92%; min-width: 0; width: 128px; font-size: 16px; border-radius: 16px 16px 16px 4px; transform-origin: 0 100%; }
 .start .facts { display: flex; gap: 14px; justify-content: center; font: 800 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 .start .facts span { display: inline-flex; align-items: center; gap: 5px; }
 .start .facts .ico { width: 16px; height: 16px; }
@@ -214,7 +222,7 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .stage { position: relative; width: 100%; display: grid; place-items: center; flex: 1 1 auto; min-height: 0; }
 .play .stage .kip, .craft .stage .kip { position: absolute; left: 0; bottom: 6px; }
 
-.picker { width: 100%; height: 58px; display: flex; align-items: center; justify-content: center; gap: 30px; }
+.picker { width: 100%; height: 58px; display: flex; align-items: center; justify-content: center; gap: 14px; }
 .pick-msg { display: grid; justify-items: center; gap: 5px; }
 .pick-msg .l1 { display: inline-flex; align-items: center; gap: 7px; font: 600 21px/1 var(--hand); color: var(--ink-2); }
 .pick-msg .l1 .ico { width: 24px; height: 24px; animation: nudge 1.6s ease-in-out infinite; }
@@ -226,6 +234,8 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 @keyframes nudge { 50% { transform: translateY(-3px) rotate(-8deg); } }
 .picker .turn { display: none; }
 .picker.on .pick-msg { display: none; }
+.pick-on { display: none; margin: 0; font: 600 16px/1.05 var(--hand); color: var(--ink-2); }
+.picker.on .pick-on { display: block; }
 .picker.on .turn { display: grid; animation: popin .16s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes popin { from { transform: scale(.6); opacity: 0; } }
 .turn {
@@ -361,7 +371,22 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
   .turn { height: 40px; }
 }
 @media (max-width: 360px) {
-  .start .stage .kip { left: -40px; }
+}
+/* ---------- wide and tall (Reddit on desktop gives the post about 900 x 670) ---------- */
+@media (min-width: 700px) and (min-height: 600px) {
+  .start { max-width: 720px; }
+  .start .lede { font-size: 23px; max-width: none; }
+  .start .scene.hero { --k: 0.95; }
+  .start .stage { gap: 26px; }
+  .start .cubebox .kip { width: 70px; left: -14px; }
+  .howto { max-width: 340px; padding: 13px 16px 11px; }
+  .howto h2 { font-size: 13px; margin-bottom: 8px; }
+  .howto ol { gap: 8px; }
+  .howto li { font-size: 17px; grid-template-columns: 24px 1fr; gap: 8px; }
+  .howto li::before { width: 24px; height: 24px; font-size: 13px; }
+  .howto .lockline { font-size: 16px; grid-template-columns: 24px 1fr; gap: 8px; margin-top: 10px; padding-top: 9px; }
+  .howto .lockline .ico { width: 20px; height: 20px; }
+  .howto .tipline { font-size: 18px; margin-left: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

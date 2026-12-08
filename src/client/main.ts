@@ -171,16 +171,29 @@ function startScreen() {
   const kip = new Kip(me.result ? 'happy' : 'dizzy', 'md');
 
   const stage = h('div', 'stage');
-  stage.append(cv.el, kip.el);
+  const cubeBox = h('div', 'cubebox');
+  cubeBox.append(cv.el, kip.el);
+  const howto = h(
+    'div',
+    'howto',
+    `<h2>How to play</h2>
+    <ol>
+      <li><span><b>Tap a side</b> of the cube. It lights up.</span></li>
+      <li><span><b>Tap an arrow</b> to spin that side.</span></li>
+      <li><span>Make <b>every side one color</b> in ${p.par} turns.</span></li>
+    </ol>
+    <p class="lockline">${ICON.lock}<span><b>Middle squares never move.</b> Only the outer sides spin.</span></p>
+    <p class="tipline">Drag the cube to see the back.</p>`,
+  );
+  stage.append(cubeBox, howto);
 
   const lede = h(
     'p',
     'lede',
     p.kind === 'daily'
-      ? `Fix this cube in exactly <em>${p.par} turns</em>.`
-      : `u/${p.author} twisted this cube. Fix it in exactly <em>${p.par} turns</em>.`,
+      ? `This cube is <em>${p.par} turns</em> from solved. Fix it in ${p.par}.`
+      : `u/${p.author} twisted this cube. It is <em>${p.par} turns</em> from solved.`,
   );
-  const rules = h('div', 'rules', `<span>${ICON.cw}Spin the outer sides</span><span>${ICON.lock}Middles never move</span>`);
 
   const playrow = h('div', 'playrow');
   const play = key('primary', `${ICON.play}<span>${me.result ? 'Practice' : 'Play'}</span>`);
@@ -201,21 +214,11 @@ function startScreen() {
   if (data.crowd.players) bits.push(`<span>${ICON.trophy}${Math.round((100 * data.crowd.perfect) / data.crowd.players)}% perfect</span>`);
   facts.innerHTML = bits.join('');
 
-  wrap.append(masthead(p), lede, rules, stage, playrow, facts);
+  wrap.append(masthead(p), lede, stage, playrow, facts);
   if (data.preview) wrap.append(h('p', 'preview-tag', 'Local preview · scores stay in this browser'));
   app.append(wrap);
 
-  setTimeout(
-    () =>
-      kip.say(
-        me.result
-          ? 'You fixed it! New cube at midnight UTC.'
-          : p.kind === 'daily'
-            ? `Whoa… I'm all twisted!<br><b>${p.par} turns</b> fixes me.`
-            : `u/${p.author} made this one. Mean!`,
-      ),
-    500,
-  );
+  if (me.result) setTimeout(() => kip.say('Done! New cube at midnight UTC.'), 500);
   warm();
 }
 
@@ -236,7 +239,8 @@ function turnPicker(cv: CubeView, onTurn: (m: Move) => void, say: (html: string)
   const msg = h('div', 'pick-msg', `<span class="l1">${ICON.tap}Tap a side of the cube</span><span class="l2">${ICON.lock}Middles never move</span>`);
   const ccw = h('button', 'turn ccw', ICON.ccw);
   const cw = h('button', 'turn cw', ICON.cw);
-  el.append(ccw, msg, cw);
+  const mid = h('p', 'pick-on', 'Spin this side<br>this way or that way');
+  el.append(ccw, msg, mid, cw);
   let face: Face | null = null;
   let touched = false;
   const select = (f: Face | null) => {
