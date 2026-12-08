@@ -1,8 +1,8 @@
 // The 3D cube, drawn with CSS transforms: 54 sticker tiles, a turning layer
 // animated with the same rotation the engine applies (proven in view3d.test.ts).
 
-import { apply, moveFace, STICKERS, type Face, type Move, type State } from '../shared/cube';
-import { layerStickers, stickerTransform, turnRotation } from '../shared/view3d';
+import { apply, FRAMES, moveFace, STICKERS, type Face, type Move, type State } from '../shared/cube';
+import { layerStickers, stickerTransform, toCss, turnRotation } from '../shared/view3d';
 
 export const COLOR: Record<Face, string> = {
   U: '#f4f1e8', D: '#ffd23f', F: '#2ec27e', B: '#3a86ff', R: '#ef3e36', L: '#ff8c1a',
@@ -90,6 +90,14 @@ export class CubeView {
     this.orient(true);
   }
 
+  /** A happy spin when the cube is solved. */
+  celebrate() {
+    this.el.classList.add('win');
+    this.yaw -= 360;
+    this.orient(true);
+    this.cube.style.transition = 'transform 900ms cubic-bezier(.2,.8,.2,1)';
+  }
+
   private paint() {
     for (let i = 0; i < 54; i++) {
       const f = this.state[i] as Face;
@@ -110,6 +118,18 @@ export class CubeView {
       const { axis, deg } = turnRotation(move);
       const layer = layerStickers(moveFace(move));
       const ms = Math.abs(deg) === 180 ? TURN_MS * 1.5 : TURN_MS;
+      // A black plate in the gap between the turning layer and the rest, so the
+      // hollow inside of the cube never shows mid-turn.
+      const n = FRAMES[moveFace(move)].n;
+      const c = toCss(n).map((v) => (v * this.size) / 2);
+      const rot = n[2] ? '' : n[0] ? 'rotateY(90deg)' : 'rotateX(90deg)';
+      const plate = document.createElement('div');
+      plate.className = 'plate';
+      const w = this.size * 3 - 4;
+      plate.style.width = plate.style.height = `${w}px`;
+      plate.style.margin = `${-w / 2}px 0 0 ${-w / 2}px`;
+      plate.style.transform = `translate3d(${c[0]}px, ${c[1]}px, ${c[2]}px) ${rot}`;
+      this.cube.appendChild(plate);
       for (const i of layer) {
         const t = this.tiles[i]!;
         t.style.transition = `transform ${ms}ms cubic-bezier(.3,.7,.3,1)`;
@@ -122,6 +142,7 @@ export class CubeView {
           t.style.transition = 'none';
           t.style.transform = this.base[i]!;
         }
+        plate.remove();
         this.paint();
         void this.cube.offsetWidth; // commit before the next turn starts
         done();
