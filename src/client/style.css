@@ -117,6 +117,10 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
   font: 800 11px/1 var(--sans); font-style: normal; color: rgba(31, 27, 45, 0.42);
 }
 .tile i { transition: filter .14s ease, opacity .14s ease; }
+.tile.centre i { gap: 1px; align-content: center; }
+.tile.centre .lock { width: 15px; height: 15px; color: rgba(31, 27, 45, 0.55); }
+.tile.centre b { font-size: 9px; }
+.scene.mini .tile.centre i > * { display: none; }
 /* While a side is picked (hover, a key press, a hint) the rest of the cube fades back. */
 .cube.focus .tile:not(.lit) i { filter: saturate(.18) brightness(1.08) contrast(.7); opacity: .55; }
 .cube.focus .tile.lit { background: var(--ink); }
@@ -211,8 +215,14 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .play .stage .kip, .craft .stage .kip { position: absolute; left: 0; bottom: 6px; }
 
 .picker { width: 100%; height: 58px; display: flex; align-items: center; justify-content: center; gap: 30px; }
-.pick-msg { margin: 0; display: inline-flex; align-items: center; gap: 7px; font: 600 21px/1 var(--hand); color: var(--ink-2); }
-.pick-msg .ico { width: 24px; height: 24px; animation: nudge 1.6s ease-in-out infinite; }
+.pick-msg { display: grid; justify-items: center; gap: 5px; }
+.pick-msg .l1 { display: inline-flex; align-items: center; gap: 7px; font: 600 21px/1 var(--hand); color: var(--ink-2); }
+.pick-msg .l1 .ico { width: 24px; height: 24px; animation: nudge 1.6s ease-in-out infinite; }
+.pick-msg .l2, .rules span { display: inline-flex; align-items: center; gap: 5px; font: 800 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.pick-msg .l2 .ico, .rules .ico { width: 14px; height: 14px; }
+.rules { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 2px; }
+.rules span { background: var(--card); border: 2px solid var(--ink); border-radius: 999px; padding: 5px 10px 5px 8px; box-shadow: 0 2px 0 var(--ink); }
+.bubble .ico { width: 15px; height: 15px; vertical-align: -2px; }
 @keyframes nudge { 50% { transform: translateY(-3px) rotate(-8deg); } }
 .picker .turn { display: none; }
 .picker.on .pick-msg { display: none; }

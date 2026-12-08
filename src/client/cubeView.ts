@@ -11,6 +11,8 @@ export const COLOR_NAME: Record<Face, string> = {
   U: 'White', D: 'Yellow', F: 'Green', B: 'Blue', R: 'Red', L: 'Orange',
 };
 export const LETTER: Record<Face, string> = { U: 'W', D: 'Y', F: 'G', B: 'B', R: 'R', L: 'O' };
+/** A small lock on every middle square: middles never move, they name their side. */
+const LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>';
 
 const TURN_MS = 190;
 
@@ -25,7 +27,7 @@ export class CubeView {
   private pitch = -26;
   private size: number;
   /** Called when a side is tapped (a press that did not drag). null means empty space. */
-  onTap: ((face: Face | null) => void) | null = null;
+  onTap: ((face: Face | null, middle: boolean) => void) | null = null;
   /** Called whenever the camera moves, so a second view can follow. */
   onView: ((yaw: number, pitch: number, smooth: boolean) => void) | null = null;
 
@@ -127,7 +129,7 @@ export class CubeView {
       const t = this.tiles[i]!;
       t.style.setProperty('--c', COLOR[f]);
       t.dataset.f = f;
-      if (t.classList.contains('centre')) t.firstElementChild!.textContent = LETTER[f];
+      if (t.classList.contains('centre')) t.firstElementChild!.innerHTML = `${LOCK}<b>${LETTER[f]}</b>`;
     }
   }
 
@@ -175,11 +177,12 @@ export class CubeView {
   }
 
   private enableOrbit() {
-    let start: { x: number; y: number; yaw: number; pitch: number; face: Face | null; moved: boolean } | null = null;
+    let start: { x: number; y: number; yaw: number; pitch: number; face: Face | null; middle: boolean; moved: boolean } | null = null;
     this.el.addEventListener('pointerdown', (e) => {
       const tile = (e.target as HTMLElement).closest<HTMLElement>('.tile');
       const face = tile ? STICKERS[Number(tile.dataset.i)]!.face : null;
-      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, face, moved: false };
+      const middle = !!tile?.classList.contains('centre');
+      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, face, middle, moved: false };
       this.el.setPointerCapture(e.pointerId);
     });
     this.el.addEventListener('pointermove', (e) => {
@@ -193,7 +196,7 @@ export class CubeView {
       this.orient();
     });
     this.el.addEventListener('pointerup', () => {
-      if (start && !start.moved) this.onTap?.(start.face);
+      if (start && !start.moved) this.onTap?.(start.face, start.middle);
       start = null;
     });
     this.el.addEventListener('pointercancel', () => (start = null));
