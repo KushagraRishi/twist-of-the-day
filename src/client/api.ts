@@ -37,6 +37,16 @@ export const share = (text: string) => (preview ? mock.share() : call<ShareRespo
 export const craft = (req: CraftRequest) => (preview ? mock.craft(req) : call<CraftResponse>('/api/craft', req));
 export const isPreview = () => preview;
 
+/** Open another Reddit post from inside the game. */
+export function openUrl(url: string) {
+  if (preview) return;
+  try {
+    window.top!.location.href = url;
+  } catch {
+    window.open(url, '_blank');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Local preview: same rules, stored in localStorage, crowd = this browser only.
 
@@ -78,6 +88,7 @@ const mock = {
         day: d, par: p.par, state: p.state, solutions: p.solutions, author: null,
       },
       me: st.me, crowd: st.crowd, top: st.scores.slice(0, 5),
+      crafts: [],
     };
   },
   async submit(req: SubmitRequest): Promise<SubmitResponse> {

@@ -166,3 +166,23 @@ describe('server: share text filter', () => {
     for (const bad of ['hello', '', null, 42, 'Twist #8 ★★★\nbuy my stuff', 'x'.repeat(500)]) expect(cleanShare(bad)).toBeNull();
   });
 });
+
+describe('server: community twist links', () => {
+  it('lists newest twists first, skips the current post, and counts players', async () => {
+    const { addCraftLink, craftLinks } = await import('../src/server/logic');
+    const kv = memKV();
+    await addCraftLink(kv, { postId: 'a', url: 'u/a', author: 'ann', par: 4, puzzleId: 'craft-a' }, 1000);
+    await addCraftLink(kv, { postId: 'b', url: 'u/b', author: 'ben', par: 5, puzzleId: 'craft-b' }, 2000);
+    await kv.hIncrBy('crowd:craft-a', 'players', 3);
+    const all = await craftLinks(kv, null);
+    expect(all.map((l) => l.author)).toEqual(['ben', 'ann']);
+    expect(all[1]!.players).toBe(3);
+    expect((await craftLinks(kv, 'b')).map((l) => l.author)).toEqual(['ann']);
+  });
+  it('init includes the links', async () => {
+    const { addCraftLink } = await import('../src/server/logic');
+    const kv = memKV();
+    await addCraftLink(kv, { postId: 'a', url: 'u/a', author: 'ann', par: 4, puzzleId: 'craft-a' });
+    expect((await init(kv, daily, null, null, 'x')).crafts).toHaveLength(1);
+  });
+});
