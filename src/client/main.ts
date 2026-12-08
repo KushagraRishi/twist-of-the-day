@@ -177,7 +177,7 @@ function startScreen() {
     'p',
     'lede',
     me.result
-      ? `Done!<br><em>New cube</em> at midnight UTC.`
+      ? `Done! <em>Next cube</em> in ${untilNext()}.`
       : p.kind === 'daily'
         ? `Fix it in <em>${p.par} turns</em>.`
         : `u/${p.author} twisted it. Fix it in <em>${p.par} turns</em>.`,
@@ -193,7 +193,8 @@ function startScreen() {
     res.onclick = () => resultScreen(me.result!.moves, me.result!.ms, me.result!.stars, me.result!.hints, [], null, true);
     row.append(res);
   }
-  playrow.append(row, h('span', 'note', FLAVOR[Math.min(6, Math.max(3, p.par))] ?? ''));
+  playrow.append(row);
+  if (!me.result) playrow.append(h('span', 'note', FLAVOR[Math.min(6, Math.max(3, p.par))] ?? ''));
 
   const facts = h('p', 'facts');
   const bits: string[] = [];
@@ -207,6 +208,14 @@ function startScreen() {
   app.append(wrap);
 
   warm();
+}
+
+/** Time until the next daily cube (midnight UTC), in the shortest form: "5 h" or "14 min". */
+function untilNext(): string {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const min = Math.max(1, Math.round((next - now.getTime()) / 60_000));
+  return min >= 90 ? `${Math.round(min / 60)} h` : `${min} min`;
 }
 
 // ---------------------------------------------------------------- shared controls
