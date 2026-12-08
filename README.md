@@ -8,7 +8,7 @@ Every day a new post shows a scrambled cube that is **exactly N turns from solve
 
 1. Open today's post and tap **Play**.
 2. Under the cube, each colour has two arrows. Tap one to turn that colour's face clockwise or counterclockwise. (The centre sticker of each face never moves, so the colour names the face.)
-3. Drag the cube to look around, tap **See back** to flip it, or read the flat map in the corner, which always shows all six faces.
+3. Drag the cube to look around. The small cube in the corner always shows the far side; tap it to flip the big one.
 4. Solve it in par for ★★★. Within 2 of par is ★★. Any solve is ★.
 5. Stuck? **Hint** shows one move that is on a perfect path. Hints cap you at ★★ and keep you off the leaderboard.
 6. When you finish you see how everyone else did today: the spread of turn counts, how many found a perfect solve, and which colour most people turned first.

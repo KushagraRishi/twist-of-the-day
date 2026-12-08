@@ -5,7 +5,7 @@ import { CRAFT_MAX_MOVES, CRAFT_MIN_PAR } from '../shared/daily';
 import { formatTime, shareText, stars as starCount } from '../shared/score';
 import { distanceTable, solve } from '../shared/solver';
 import * as api from './api';
-import { COLOR, COLOR_NAME, CubeView, NetView } from './cubeView';
+import { COLOR, COLOR_NAME, CubeView } from './cubeView';
 import { ICON, logo, scribbleArrow, stars as starsSvg } from './icons';
 import { Kip, type Mood } from './kip';
 import { blip, chime, isMuted, setMuted, tock } from './sound';
@@ -62,6 +62,35 @@ function confetti() {
 
 // Build the solver's distance table in the background so hints are instant later.
 const warm = () => setTimeout(() => distanceTable(), 400);
+
+/** A little second cube that always shows the far side of the big one. Tap it to flip. */
+function peek(cv: CubeView) {
+  const mini = new CubeView(cv.getState(), 21, false);
+  mini.el.classList.add('mini');
+  const btn = h('button', 'peek');
+  btn.setAttribute('aria-label', 'Flip the big cube to see the other side');
+  btn.append(mini.el, h('span', 'peek-label', 'other side'));
+  btn.onclick = () => cv.flip();
+  cv.onView = (yaw, pitch, smooth) => mini.setView(yaw + 180, -pitch, smooth);
+  cv.setView(-38, -26);
+  return { el: btn, set: (st: Parameters<CubeView['set']>[0]) => void mini.set(st), turn: (m: Move) => void mini.turn(m) };
+}
+
+const TAUGHT = 'twist-taught';
+const firstTime = () => {
+  try {
+    return localStorage.getItem(TAUGHT) !== '1';
+  } catch {
+    return false;
+  }
+};
+const markTaught = () => {
+  try {
+    localStorage.setItem(TAUGHT, '1');
+  } catch {
+    /* ignore */
+  }
+};
 
 /** Kip says something, then goes quiet so he never hides the cube for long. */
 function talker(kip: Kip) {
@@ -244,9 +273,9 @@ function playScreen() {
   app.innerHTML = '';
   const wrap = h('main', 'screen play');
   const cv = new CubeView(p.state);
-  const net = new NetView();
-  net.set(p.state);
+  const net = peek(cv);
   const kip = new Kip('dizzy', 'sm');
+  let hovered: Face | null = null;
   const talk = talker(kip);
   let moves: Move[] = [];
   let hints = 0;
@@ -282,6 +311,8 @@ function playScreen() {
       t0 = performance.now();
       timer = window.setInterval(() => (clock.textContent = formatTime(performance.now() - t0)), 250);
       kip.say('');
+      kip.mood('dizzy');
+      buttons.forEach((b) => b.classList.remove('demo'));
     }
     moves = simplify([...moves, m]); // R then R counts as one half turn; R then R' cancels
     paint();
@@ -294,7 +325,10 @@ function playScreen() {
       warnedOver = true;
       talk(`Over par… <b>Undo</b> is free!`, 3200, 'worried');
     }
+    cv.highlight(m[0] as Face); // the side that spins stays bright, the rest fades
+    net.turn(m);
     await cv.turn(m);
+    cv.highlight(hovered);
     net.set(cv.getState());
     if (isSolved(cv.getState()) && !finished) {
       finished = true;
@@ -321,7 +355,13 @@ function playScreen() {
     }
   };
 
-  const { el: pad, buttons } = controlPad({ onTurn: (m) => void turn(m), onHover: (f) => cv.highlight(f) });
+  const { el: pad, buttons } = controlPad({
+    onTurn: (m) => void turn(m),
+    onHover: (f) => {
+      hovered = f;
+      cv.highlight(f);
+    },
+  });
 
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
@@ -331,6 +371,7 @@ function playScreen() {
     paint();
     tock(0.8);
     if (moves.length <= p.par) kip.mood('dizzy');
+    net.turn(invertMove(m));
     await cv.turn(invertMove(m));
     net.set(cv.getState());
   };
@@ -344,8 +385,6 @@ function playScreen() {
     await cv.set(p.state);
     net.set(p.state);
   };
-  const flip = key('small', `${ICON.flip}<span>Flip</span>`, 'Flip the cube to see the back');
-  flip.onclick = () => cv.flip();
   const hintBtn = key('small hint', `${ICON.bulb}<span>Hint</span>`);
   hintBtn.onclick = () => {
     if (finished) return;
@@ -355,6 +394,7 @@ function playScreen() {
       return;
     }
     hints++;
+    markTaught();
     const m = r.solution[0]!;
     const f = m[0] as Face;
     const dir = m.endsWith("'") ? 'counterclockwise' : m.endsWith('2') ? 'twice' : 'clockwise';
@@ -367,7 +407,7 @@ function playScreen() {
       b?.classList.remove('down');
     }, 1400);
   };
-  tools.append(undo, reset, flip, hintBtn);
+  tools.append(undo, reset, hintBtn);
 
   onKey = padKeys(buttons, (e) => {
     if (e.key === 'Backspace' || (e.key === 'z' && !e.shiftKey)) void doUndo();
@@ -376,7 +416,23 @@ function playScreen() {
 
   wrap.append(head, stage, pad, tools);
   app.append(wrap);
-  setTimeout(() => talk('Tap an arrow to twist that color. Drag the cube to look around.', 5200), 350);
+  if (firstTime()) {
+    // One short lesson, the first time only: show that a key spins a whole side.
+    setTimeout(() => {
+      talk('Each key spins one whole <b>side</b>: the side with that color in the <b>middle</b>. Middles never move!', 6200, 'think');
+      cv.highlight('U');
+      for (const k of ['U', "U'"]) buttons.get(k)?.classList.add('demo');
+    }, 450);
+    setTimeout(() => {
+      markTaught();
+      for (const k of ['U', "U'"]) buttons.get(k)?.classList.remove('demo');
+      if (moves.length || finished) return;
+      cv.highlight(hovered);
+      talk('Drag the cube to look around. The little one shows the other side.', 4800, 'dizzy');
+    }, 6800);
+  } else {
+    setTimeout(() => talk('Tap a key to spin that side.', 3000), 350);
+  }
 }
 
 // ---------------------------------------------------------------- result screen
@@ -514,8 +570,7 @@ function craftScreen() {
   app.innerHTML = '';
   const wrap = h('main', 'screen play craft');
   const cv = new CubeView(SOLVED);
-  const net = new NetView();
-  net.set(SOLVED);
+  const net = peek(cv);
   const kip = new Kip('sly', 'sm');
   const talk = talker(kip);
   let moves: Move[] = [];
@@ -557,7 +612,10 @@ function craftScreen() {
     moves = simplify([...moves, m]);
     tock(0.9 + ORDER.indexOf(m[0] as Face) * 0.05);
     kip.bump();
+    cv.highlight(m[0] as Face);
+    net.turn(m);
     await cv.turn(m);
+    cv.highlight(null);
     net.set(cv.getState());
     measure();
   };
@@ -567,7 +625,9 @@ function craftScreen() {
   undo.onclick = async () => {
     if (!moves.length) return;
     tock(0.8);
-    await cv.turn(invertMove(moves.pop()!));
+    const m = invertMove(moves.pop()!);
+    net.turn(m);
+    await cv.turn(m);
     net.set(cv.getState());
     measure();
   };

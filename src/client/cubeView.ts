@@ -5,7 +5,7 @@ import { apply, FRAMES, moveFace, STICKERS, type Face, type Move, type State } f
 import { layerStickers, stickerTransform, toCss, turnRotation } from '../shared/view3d';
 
 export const COLOR: Record<Face, string> = {
-  U: '#f4f1e8', D: '#ffd23f', F: '#2ec27e', B: '#3a86ff', R: '#ef3e36', L: '#ff8c1a',
+  U: '#f4f1e8', D: '#ffd83d', F: '#2ec27e', B: '#3a86ff', R: '#d8283c', L: '#ff8a1c',
 };
 export const COLOR_NAME: Record<Face, string> = {
   U: 'White', D: 'Yellow', F: 'Green', B: 'Blue', R: 'Red', L: 'Orange',
@@ -24,8 +24,10 @@ export class CubeView {
   private yaw = -38;
   private pitch = -26;
   private size: number;
+  /** Called whenever the camera moves, so a second view can follow. */
+  onView: ((yaw: number, pitch: number, smooth: boolean) => void) | null = null;
 
-  constructor(state: State, size = 54) {
+  constructor(state: State, size = 54, orbit = true) {
     this.state = state;
     this.size = size;
     this.el = document.createElement('div');
@@ -52,7 +54,14 @@ export class CubeView {
     }
     this.paint();
     this.orient();
-    this.enableOrbit();
+    if (orbit) this.enableOrbit();
+  }
+
+  /** Point the camera somewhere (used by the little back-view cube). */
+  setView(yaw: number, pitch: number, smooth = false) {
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.orient(smooth);
   }
 
   getState() {
@@ -75,6 +84,7 @@ export class CubeView {
   highlight(face: Face | null) {
     const on = new Set(face ? layerStickers(face) : []);
     this.tiles.forEach((t, i) => t.classList.toggle('lit', on.has(i)));
+    this.cube.classList.toggle('focus', on.size > 0);
   }
 
   resetView() {
@@ -93,6 +103,7 @@ export class CubeView {
   /** A happy spin when the cube is solved. */
   celebrate() {
     this.el.classList.add('win');
+    this.highlight(null);
     this.yaw -= 360;
     this.orient(true);
     this.cube.style.transition = 'transform 900ms cubic-bezier(.2,.8,.2,1)';
@@ -111,6 +122,7 @@ export class CubeView {
   private orient(smooth = false) {
     this.cube.style.transition = smooth ? 'transform 420ms cubic-bezier(.2,.8,.2,1)' : 'none';
     this.cube.style.transform = `rotateX(${this.pitch}deg) rotateY(${this.yaw}deg)`;
+    this.onView?.(this.yaw, this.pitch, smooth);
   }
 
   private animate(move: Move): Promise<void> {
@@ -165,33 +177,5 @@ export class CubeView {
     const end = () => (start = null);
     this.el.addEventListener('pointerup', end);
     this.el.addEventListener('pointercancel', end);
-  }
-}
-
-/** Flat map of all six faces, so nothing is ever hidden. */
-export class NetView {
-  readonly el: HTMLElement;
-  private cells: HTMLElement[] = [];
-  constructor() {
-    this.el = document.createElement('div');
-    this.el.className = 'net';
-    this.el.setAttribute('aria-label', 'Flat map of all six faces');
-    const place: Record<Face, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
-    const order: Face[] = ['U', 'R', 'F', 'D', 'L', 'B'];
-    for (const f of order) {
-      const g = document.createElement('div');
-      g.className = 'netface';
-      g.style.gridColumn = String(place[f][0] + 1);
-      g.style.gridRow = String(place[f][1] + 1);
-      for (let k = 0; k < 9; k++) {
-        const c = document.createElement('b');
-        g.appendChild(c);
-        this.cells.push(c);
-      }
-      this.el.appendChild(g);
-    }
-  }
-  set(state: State) {
-    for (let i = 0; i < 54; i++) this.cells[i]!.style.background = COLOR[state[i] as Face];
   }
 }
