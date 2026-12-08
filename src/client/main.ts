@@ -46,6 +46,18 @@ function confetti() {
 // Build the solver's distance table in the background so hints are instant later.
 const warm = () => setTimeout(() => distanceTable(), 400);
 
+function craftList(): HTMLElement | null {
+  if (!data.crafts?.length) return null;
+  const box = h('div', 'crafts');
+  box.append(h('p', 'label', 'Community twists'));
+  for (const c of data.crafts.slice(0, 3)) {
+    const b = h('button', 'craftlink', `<span>u/${c.author}</span><b>par ${c.par}</b><em>${c.players} played</em>`);
+    b.onclick = () => (api.isPreview() ? toast('On Reddit this opens the twist.') : api.openUrl(c.url));
+    box.append(b);
+  }
+  return box;
+}
+
 // ---------------------------------------------------------------- start screen
 function startScreen() {
   const p = data.puzzle;
@@ -283,6 +295,8 @@ function resultScreen(n: number, ms: number, stars: number, hints: number, moves
   const again = h('button', 'link', 'Play it again (practice)');
   again.onclick = () => playScreen();
   wrap.append(again);
+  const list = craftList();
+  if (list) wrap.append(list);
   app.append(wrap);
 }
 

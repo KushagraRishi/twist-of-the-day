@@ -1,7 +1,7 @@
 // Server game logic, written against a tiny storage interface so it can be unit
 // tested without Reddit. index.ts plugs in Devvit's Redis and Reddit clients.
 
-import type { Crowd, InitResponse, LeaderRow, MyRecord, PuzzleInfo, SubmitRequest, SubmitResponse } from '../shared/api';
+import type { CraftLink, Crowd, InitResponse, LeaderRow, MyRecord, PuzzleInfo, SubmitRequest, SubmitResponse } from '../shared/api';
 import { isMove, moveFace, type Move } from '../shared/cube';
 import { checkCraft, dailyPuzzle, dateOfDay, dayNumber, WEEKDAY_NAMES, type Puzzle } from '../shared/daily';
 import { rankScore, verify } from '../shared/score';
@@ -84,10 +84,32 @@ export async function meOf(kv: KV, uid: string | null, pid: string): Promise<MyR
   };
 }
 
-export async function init(kv: KV, data: PostData, uid: string | null, username: string | null): Promise<InitResponse> {
+/** Remember a new community twist so other posts can link to it. */
+export async function addCraftLink(kv: KV, link: Omit<CraftLink, 'players'> & { puzzleId: string }, now = Date.now()) {
+  await kv.zAdd('crafts', JSON.stringify(link), -now); // newest first
+}
+
+export async function craftLinks(kv: KV, exceptPostId: string | null, n = 4): Promise<CraftLink[]> {
+  const rows = await kv.zTop('crafts', n + 1);
+  const out: CraftLink[] = [];
+  for (const r of rows) {
+    const l = JSON.parse(r.member) as Omit<CraftLink, 'players'> & { puzzleId: string };
+    if (l.postId === exceptPostId) continue;
+    const c = await kv.hGetAll(K.crowd(l.puzzleId));
+    out.push({ postId: l.postId, url: l.url, author: l.author, par: l.par, players: Number(c.players ?? 0) });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+export async function init(
+  kv: KV, data: PostData, uid: string | null, username: string | null, postId: string | null = null,
+): Promise<InitResponse> {
   const p = puzzleFor(data);
-  const [me, crowd, top] = await Promise.all([meOf(kv, uid, p.id), crowdOf(kv, p.id), topOf(kv, p.id)]);
-  return { username, puzzle: infoFor(data, p), me, crowd, top };
+  const [me, crowd, top, crafts] = await Promise.all([
+    meOf(kv, uid, p.id), crowdOf(kv, p.id), topOf(kv, p.id), craftLinks(kv, postId),
+  ]);
+  return { username, puzzle: infoFor(data, p), me, crowd, top, crafts };
 }
 
 /**

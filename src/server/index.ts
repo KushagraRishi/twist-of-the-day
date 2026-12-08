@@ -6,7 +6,7 @@ import { context, createServer, getServerPort, reddit, redis } from '@devvit/web
 import type { CraftRequest, CraftResponse, ShareResponse, SubmitRequest } from '../shared/api';
 import { isMove } from '../shared/cube';
 import { checkCraft, dayNumber } from '../shared/daily';
-import { cleanShare, craftAllowed, dailyTitle, init, submit, type KV, type PostData } from './logic';
+import { addCraftLink, cleanShare, craftAllowed, dailyTitle, init, submit, type KV, type PostData } from './logic';
 
 const kv: KV = {
   get: async (k) => (await redis.get(k)) ?? undefined,
@@ -86,7 +86,7 @@ async function createDaily(day = dayNumber()): Promise<{ id: string; url: string
 app.get('/api/init', async (_req, res) => {
   try {
     const { uid, name } = await who();
-    res.json(await init(kv, await postData(), uid, name));
+    res.json(await init(kv, await postData(), uid, name, context.postId ?? null));
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: String(e) });
@@ -141,6 +141,7 @@ app.post('/api/craft', async (req, res) => {
     const post = await createPost(`u/${name}’s twist · ${c.puzzle.par} turns from solved`, {
       kind: 'craft', moves, author: name, day: dayNumber(),
     });
+    await addCraftLink(kv, { postId: post.id, url: post.url, author: name, par: c.puzzle.par, puzzleId: c.puzzle.id });
     out({ ok: true, par: c.puzzle.par, solutions: c.puzzle.solutions, postUrl: post.url });
   } catch (e) {
     console.error(e);

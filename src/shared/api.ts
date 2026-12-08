@@ -34,12 +34,21 @@ export interface LeaderRow {
   ms: number;
 }
 
+export interface CraftLink {
+  postId: string;
+  url: string;
+  author: string;
+  par: number;
+  players: number;
+}
+
 export interface InitResponse {
   username: string | null;
   puzzle: PuzzleInfo;
   me: MyRecord;
   crowd: Crowd;
   top: LeaderRow[];
+  crafts: CraftLink[]; // newest community twists (not this post)
   preview?: boolean; // true when running outside Reddit (local preview)
 }
 
