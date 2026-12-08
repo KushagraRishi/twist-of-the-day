@@ -1,7 +1,7 @@
 // The 3D cube, drawn with CSS transforms: 54 sticker tiles, a turning layer
 // animated with the same rotation the engine applies (proven in view3d.test.ts).
 
-import { apply, FRAMES, moveFace, STICKERS, type Face, type Move, type State } from '../shared/cube';
+import { apply, FACES, FRAMES, moveFace, STICKERS, type Face, type Move, type State } from '../shared/cube';
 import { layerStickers, stickerTransform, toCss, turnRotation } from '../shared/view3d';
 
 export const COLOR: Record<Face, string> = {
@@ -96,6 +96,11 @@ export class CubeView {
     this.yaw = -38;
     this.pitch = -26;
     this.orient(true);
+  }
+
+  /** The middle square of a side (for pointing at it). */
+  centreTile(face: Face): HTMLElement {
+    return this.tiles[FACES.indexOf(face) * 9 + 4]!;
   }
 
   /** Turn the camera so this side can be seen (front view: White, Green, Red; back view: the rest). */
