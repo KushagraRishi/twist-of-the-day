@@ -4,7 +4,7 @@ import { dailyPuzzle, parForDay, dateOfDay } from '../src/shared/daily';
 import { distance, distanceTable } from '../src/shared/solver';
 
 describe('claims in docs/CLAIMS.md', () => {
-  it('table size is 46,741', () => expect(distanceTable().size).toBe(46741));
+  it('table size is 12,224', () => expect(distanceTable().size).toBe(12224));
   it('every daily puzzle for a year is exactly par turns from solved', () => {
     for (let d = 1; d <= 365; d++) {
       const p = dailyPuzzle(d);

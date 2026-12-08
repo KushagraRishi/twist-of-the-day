@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAll, SOLVED } from '../src/shared/cube';
+import { applyAll, invertSeq, isSolved, normalize, SOLVED } from '../src/shared/cube';
 import {
   checkCraft, CRAFT_MAX_MOVES, dailyPuzzle, dateOfDay, dayNumber, EPOCH_UTC, hashString, PAR_BY_WEEKDAY, parForDay, rng,
 } from '../src/shared/daily';
@@ -82,7 +82,10 @@ describe('crafted puzzles', () => {
     const c = checkCraft(['R', 'U', 'F', 'L']);
     expect(c.ok).toBe(true);
     expect(c.puzzle!.par).toBe(4);
-    expect(applyAll(SOLVED, c.puzzle!.scramble)).toBe(c.puzzle!.state);
+    // L was turned, so the cube sits in another orientation: the stored scramble
+    // makes the same cube with the colours renamed, and the same turns solve both.
+    expect(applyAll(SOLVED, c.puzzle!.scramble)).toBe(normalize(c.puzzle!.state));
+    expect(isSolved(applyAll(c.puzzle!.state, invertSeq(c.puzzle!.scramble)))).toBe(true);
   });
   it('finds the shorter par when the creator wasted turns', () => {
     const c = checkCraft(['R', 'U', 'F', 'F', 'F', 'L']); // F F F = F'

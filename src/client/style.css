@@ -110,23 +110,14 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .scene:active { cursor: grabbing; }
 .zoom { transform: scale(var(--k)); transform-style: preserve-3d; }
 .cube { position: relative; width: 0; height: 0; transform-style: preserve-3d; }
-.tile { position: absolute; left: 0; top: 0; transform-style: preserve-3d; backface-visibility: hidden; background: var(--ink); border-radius: 7px; padding: 3.5px; }
+.tile { position: absolute; left: 0; top: 0; transform-style: preserve-3d; backface-visibility: hidden; background: var(--ink); border-radius: 10px; padding: 4.5px; }
 .tile i {
-  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 6px; background: var(--c);
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 8px; background: var(--c);
   background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 42%), linear-gradient(0deg, rgba(0, 0, 0, 0.1), transparent 40%);
   font: 800 11px/1 var(--sans); font-style: normal; color: rgba(31, 27, 45, 0.42);
 }
 .tile i { transition: filter .14s ease, opacity .14s ease; }
-.tile.centre i { gap: 1px; align-content: center; }
-.tile.centre .lock { width: 15px; height: 15px; color: rgba(31, 27, 45, 0.55); }
-.tile.centre b { font-size: 9px; }
-.scene.mini .tile.centre i > * { display: none; }
-/* While a side is picked (hover, a key press, a hint) the rest of the cube fades back. */
-.cube.focus .tile:not(.lit) i { filter: saturate(.18) brightness(1.08) contrast(.7); opacity: .55; }
-.cube.focus .tile.lit { background: var(--ink); }
-.turn.demo { animation: demo 0.9s ease-in-out 3; }
-@keyframes demo { 0%, 100% { transform: none; } 30% { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); } 60% { transform: rotate(-4deg); } }
-.plate { position: absolute; left: 0; top: 0; background: var(--ink); border-radius: 6px; }
+.plate { position: absolute; left: 0; top: 0; background: var(--ink); border-radius: 8px; }
 .scene.hero { --k: 0.66; pointer-events: none; animation: bob 4.5s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-5px) rotate(-1deg); } }
 .scene.win .tile i { animation: shine 0.9s ease-out; }
@@ -139,8 +130,8 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 }
 .scene.mini { --k: 1; width: 92px; height: 86px; perspective: 520px; pointer-events: none; }
 .scene.mini::after { left: 24%; right: 24%; bottom: 0; }
-.scene.mini .tile { padding: 2px; border-radius: 4px; }
-.scene.mini .tile i { border-radius: 3px; font-size: 0; }
+.scene.mini .tile { padding: 2.5px; border-radius: 5px; }
+.scene.mini .tile i { border-radius: 4px; font-size: 0; }
 .peek-label { font: 600 16px/1 var(--hand); color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; transform: rotate(-3deg); }
 .peek-label::after { content: '\21BB'; font: 700 13px/1 var(--sans); }
 .peek:active .scene.mini { transform: scale(.94); }
@@ -189,14 +180,6 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .start .stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0; flex: 0 0 auto; width: 100%; }
 .cubebox { position: relative; flex: 0 0 auto; padding-left: 26px; }
 .start .cubebox .kip { position: absolute; left: -6px; bottom: -4px; width: 54px; }
-.howto { flex: 1 1 0; max-width: 250px; text-align: left; background: var(--card); border: 2.5px solid var(--ink); border-radius: 14px; padding: 9px 11px 8px; box-shadow: 0 3px 0 var(--ink); transform: rotate(.6deg); }
-.howto h2 { margin: 0 0 5px; font: 800 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
-.howto ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 5px; }
-.howto li { counter-increment: s; display: grid; grid-template-columns: 19px 1fr; gap: 6px; align-items: start; font: 500 14px/1.25 var(--sans); }
-.howto li::before { content: counter(s); display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: var(--yellow); border: 2px solid var(--ink); font: 800 11px/1 var(--sans); box-sizing: border-box; }
-.howto .lockline { margin: 7px 0 0; display: grid; grid-template-columns: 19px 1fr; gap: 6px; font: 500 13px/1.25 var(--sans); padding-top: 6px; border-top: 1.5px dashed var(--line); }
-.howto .lockline .ico { width: 17px; height: 17px; justify-self: center; }
-.howto .tipline { margin: 4px 0 0 25px; font: 600 15px/1.1 var(--hand); color: var(--ink-2); }
 .start .stage .kip .bubble { left: 0; bottom: 92%; min-width: 0; width: 128px; font-size: 16px; border-radius: 16px 16px 16px 4px; transform-origin: 0 100%; }
 .start .facts { display: flex; gap: 14px; justify-content: center; font: 800 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 .start .facts span { display: inline-flex; align-items: center; gap: 5px; }
@@ -223,34 +206,23 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .stage { position: relative; width: 100%; display: grid; place-items: center; flex: 1 1 auto; min-height: 0; }
 .play .stage .kip, .craft .stage .kip { position: absolute; left: 0; bottom: 6px; }
 
-.picker { width: 100%; height: 58px; display: flex; align-items: center; justify-content: center; gap: 14px; }
-.pick-msg { display: grid; justify-items: center; gap: 5px; }
-.pick-msg .l1 { display: inline-flex; align-items: center; gap: 7px; font: 600 21px/1 var(--hand); color: var(--ink-2); }
-.pick-msg .l1 .ico { width: 24px; height: 24px; animation: nudge 1.6s ease-in-out infinite; }
-.pick-msg .l2, .rules span { display: inline-flex; align-items: center; gap: 5px; font: 800 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
-.pick-msg .l2 .ico, .rules .ico { width: 14px; height: 14px; }
-.rules { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 2px; }
-.rules span { background: var(--card); border: 2px solid var(--ink); border-radius: 999px; padding: 5px 10px 5px 8px; box-shadow: 0 2px 0 var(--ink); }
 .bubble .ico { width: 15px; height: 15px; vertical-align: -2px; }
-@keyframes nudge { 50% { transform: translateY(-3px) rotate(-8deg); } }
-.picker .turn { display: none; }
-.picker.on .pick-msg { display: none; }
-.finger { position: absolute; left: 0; top: 0; width: 58px; height: 58px; margin: -8px 0 0 -28px; pointer-events: none; z-index: 30; opacity: 0;
-  transition: left .35s cubic-bezier(.2, .8, .2, 1), top .35s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
-.finger.show { opacity: 1; }
-.finger .ico { width: 58px; height: 58px; fill: #fff; stroke-width: 1.8; filter: drop-shadow(0 3px 0 rgba(31, 27, 45, .35)); animation: fingertap 1.1s ease-in-out infinite; }
-.finger::before { content: ''; position: absolute; left: 28px; top: 8px; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid var(--ink); opacity: 0; animation: tapring 1.1s ease-out infinite; }
-@keyframes fingertap { 0%, 100% { transform: translate(6px, 10px); } 45% { transform: none; } }
-@keyframes tapring { 40% { transform: scale(.4); opacity: 0; } 50% { opacity: .8; } 100% { transform: scale(1.3); opacity: 0; } }
-.picker.on .turn { display: grid; animation: popin .16s cubic-bezier(.2, 1.4, .4, 1); }
-@keyframes popin { from { transform: scale(.6); opacity: 0; } }
-.turn {
-  width: 84px; height: 50px; border-radius: 14px; border: 2.5px solid var(--ink); cursor: pointer; background: var(--c); color: var(--ink);
-  box-shadow: 0 4px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(0, 0, 0, 0.12);
-  display: grid; place-items: center; transition: transform .07s, box-shadow .07s; padding: 0;
+.swipe-tip { margin: 0; height: 30px; display: inline-flex; align-items: center; gap: 7px; font: 600 22px/1 var(--hand); color: var(--ink-2); transition: opacity .25s; }
+.swipe-tip .ico { width: 24px; height: 24px; animation: tipslide 1.4s ease-in-out infinite; }
+.swipe-tip.gone { opacity: 0; }
+@keyframes tipslide { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(5px); } }
+/* The ghost finger: presses a sticker and pushes it along, to show one turn. */
+.finger { position: absolute; left: 0; top: 0; width: 60px; height: 60px; margin: -12px 0 0 -29px; pointer-events: none; z-index: 30; opacity: 0; }
+.finger .ico { width: 60px; height: 60px; fill: #fff; stroke-width: 1.7; filter: drop-shadow(0 3px 0 rgba(31, 27, 45, .35)); }
+.finger.show { animation: ghost 1.6s cubic-bezier(.45, 0, .3, 1) infinite; }
+@keyframes ghost {
+  0% { opacity: 0; transform: translate(0, 0) scale(1.18); }
+  14%, 26% { opacity: 1; transform: translate(0, 0) scale(1); }
+  70% { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(1); }
+  88%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.1); }
 }
-.turn:active, .turn.down { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.5); }
-.turn .ico { width: 30px; height: 30px; stroke-width: 2.6; }
+.key.nudge { animation: wiggle 1.2s ease-in-out infinite; }
+@keyframes wiggle { 0%, 60%, 100% { transform: none; } 70% { transform: rotate(-5deg) scale(1.06); } 85% { transform: rotate(5deg) scale(1.06); } }
 
 .tools { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
 .tools .hint { --bg: var(--yellow); }
@@ -356,8 +328,6 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 @media (max-height: 620px) {
   .scene { --k: 0.84; }
   .scene.hero { --k: 0.58; }
-  .picker { height: 52px; }
-  .turn { height: 44px; }
   .masthead h1 { font-size: 29px; }
   .lede { font-size: 17px; }
   .kip { width: 78px; }
@@ -373,8 +343,6 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 @media (max-height: 520px) {
   .scene { --k: 0.72; }
   .peek { transform: scale(.86); transform-origin: bottom right; }
-  .picker { height: 48px; }
-  .turn { height: 40px; }
 }
 @media (max-width: 360px) {
 }
@@ -385,14 +353,6 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
   .start .scene.hero { --k: 0.95; }
   .start .stage { gap: 26px; }
   .start .cubebox .kip { width: 70px; left: -14px; }
-  .howto { max-width: 340px; padding: 13px 16px 11px; }
-  .howto h2 { font-size: 13px; margin-bottom: 8px; }
-  .howto ol { gap: 8px; }
-  .howto li { font-size: 17px; grid-template-columns: 24px 1fr; gap: 8px; }
-  .howto li::before { width: 24px; height: 24px; font-size: 13px; }
-  .howto .lockline { font-size: 16px; grid-template-columns: 24px 1fr; gap: 8px; margin-top: 10px; padding-top: 9px; }
-  .howto .lockline .ico { width: 20px; height: 20px; }
-  .howto .tipline { font-size: 18px; margin-left: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
