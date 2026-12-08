@@ -4,13 +4,24 @@
   "post": {
     "dir": "dist/client",
     "entrypoints": {
-      "default": { "entry": "index.html", "height": "tall" }
+      "default": {
+        "entry": "index.html",
+        "height": "tall"
+      }
     }
   },
-  "server": { "dir": "dist/server", "entry": "index.cjs" },
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs"
+  },
   "permissions": {
     "redis": true,
-    "reddit": { "enable": true, "asUser": ["SUBMIT_COMMENT"] }
+    "reddit": {
+      "enable": true,
+      "asUser": [
+        "SUBMIT_COMMENT"
+      ]
+    }
   },
   "menu": {
     "items": [
@@ -23,10 +34,18 @@
       }
     ]
   },
-  "triggers": { "onAppInstall": "/internal/on-app-install" },
+  "triggers": {
+    "onAppInstall": "/internal/on-app-install"
+  },
   "scheduler": {
     "tasks": {
-      "daily-post": { "endpoint": "/internal/scheduler/daily-post", "cron": "1 0 * * *" }
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "1 0 * * *"
+      }
     }
+  },
+  "dev": {
+    "subreddit": "twist_of_the_day_dev"
   }
 }

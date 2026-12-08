@@ -238,12 +238,11 @@ function controlPad({ onTurn, onHover }: PadHandlers): { el: HTMLElement; button
     ccw.onclick = () => onTurn(makeMove(f, 3), ccw);
     buttons.set(f, cw);
     buttons.set(`${f}'`, ccw);
-    const name = h('span', 'name', COLOR_NAME[f]);
-    for (const b of [cw, ccw, name]) {
+    for (const b of [cw, ccw]) {
       b.addEventListener('pointerenter', () => onHover(f));
       b.addEventListener('pointerleave', () => onHover(null));
     }
-    col.append(cw, name, ccw);
+    col.append(cw, ccw);
     pad.append(col);
   }
   return { el: pad, buttons };
