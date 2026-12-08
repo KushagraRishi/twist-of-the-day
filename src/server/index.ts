@@ -172,6 +172,19 @@ app.post('/internal/on-app-install', async (_req, res) => {
   }
 });
 
+// After an upgrade: make sure today's post exists and log where it is.
+app.post('/internal/on-app-upgrade', async (_req, res) => {
+  try {
+    const day = dayNumber();
+    await createDaily(day);
+    console.log('daily post', day, await redis.get(`daily:${day}`), 'in', context.subredditName);
+    res.json({ status: 'ok' });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ status: 'error' });
+  }
+});
+
 app.post('/internal/menu/post-create', async (_req, res) => {
   try {
     const day = dayNumber();
