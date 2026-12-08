@@ -100,7 +100,7 @@ button { font: inherit; color: inherit; }
 .count.over { border-color: rgba(255, 140, 26, .6); }
 .clock { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 700; }
 .stage { position: relative; width: 100%; display: grid; place-items: center; flex: 1 1 auto; min-height: 0; }
-.coach { min-height: 2.6em; margin: 0; font-size: 13px; color: var(--muted); max-width: 36ch; display: grid; place-items: center; }
+.coach { min-height: 2.6em; margin: 0; font-size: 13px; color: var(--muted); max-width: 36ch; display: block; text-align: center; }
 .coach b { font-weight: 800; }
 
 .pad { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
