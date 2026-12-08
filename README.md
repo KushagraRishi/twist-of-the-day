@@ -36,7 +36,7 @@ There are 501 tests. Among them:
 
 - Position counts by depth match the known values for the cube group: 1, 18, 243, 3,240, 43,239 and 574,908.
 - The solver gives the exact optimal distance on 120 random scrambles, checked against an independent breadth-first search to depth 5.
-- The first 60 daily puzzles are each exactly par turns from solved.
+- Every daily puzzle for the first year (365 days) is exactly par turns from solved.
 - The animation matches the engine for all 18 moves.
 - Server rules: replay checks, first-finish-only, streaks, the leaderboard order and the share filter.
 
