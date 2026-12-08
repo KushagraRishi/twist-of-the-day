@@ -353,6 +353,10 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
   .start .scene.hero { --k: 0.95; }
   .start .stage { gap: 26px; }
   .start .cubebox .kip { width: 70px; left: -14px; }
+  .play .stage > .scene { --k: 1.35; }
+  .play .kip-sm { width: 84px; }
+  .peek { transform: scale(1.2); transform-origin: bottom right; }
+  .swipe-tip { font-size: 26px; height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
