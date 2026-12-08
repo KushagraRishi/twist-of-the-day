@@ -24,6 +24,8 @@ export class CubeView {
   private yaw = -38;
   private pitch = -26;
   private size: number;
+  /** Called when a side is tapped (a press that did not drag). null means empty space. */
+  onTap: ((face: Face | null) => void) | null = null;
   /** Called whenever the camera moves, so a second view can follow. */
   onView: ((yaw: number, pitch: number, smooth: boolean) => void) | null = null;
 
@@ -41,6 +43,7 @@ export class CubeView {
     for (const s of STICKERS) {
       const t = document.createElement('div');
       t.className = 'tile';
+      t.dataset.i = String(s.index);
       t.style.width = t.style.height = `${size}px`;
       t.style.margin = `${-size / 2}px 0 0 ${-size / 2}px`;
       const b = stickerTransform(s, size);
@@ -90,6 +93,15 @@ export class CubeView {
   resetView() {
     this.yaw = -38;
     this.pitch = -26;
+    this.orient(true);
+  }
+
+  /** Turn the camera so this side can be seen (front view: White, Green, Red; back view: the rest). */
+  show(face: Face) {
+    const back = face === 'D' || face === 'L' || face === 'B';
+    if (back === this.yaw <= -120) return;
+    this.yaw = back ? -38 - 180 : -38;
+    this.pitch = back ? 26 : -26;
     this.orient(true);
   }
 
@@ -163,19 +175,27 @@ export class CubeView {
   }
 
   private enableOrbit() {
-    let start: { x: number; y: number; yaw: number; pitch: number } | null = null;
+    let start: { x: number; y: number; yaw: number; pitch: number; face: Face | null; moved: boolean } | null = null;
     this.el.addEventListener('pointerdown', (e) => {
-      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch };
+      const tile = (e.target as HTMLElement).closest<HTMLElement>('.tile');
+      const face = tile ? STICKERS[Number(tile.dataset.i)]!.face : null;
+      start = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, face, moved: false };
       this.el.setPointerCapture(e.pointerId);
     });
     this.el.addEventListener('pointermove', (e) => {
       if (!start) return;
-      this.yaw = start.yaw + (e.clientX - start.x) * 0.5;
-      this.pitch = Math.max(-80, Math.min(80, start.pitch - (e.clientY - start.y) * 0.5));
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!start.moved && Math.hypot(dx, dy) < 8) return; // a small wobble is still a tap
+      start.moved = true;
+      this.yaw = start.yaw + dx * 0.5;
+      this.pitch = Math.max(-80, Math.min(80, start.pitch - dy * 0.5));
       this.orient();
     });
-    const end = () => (start = null);
-    this.el.addEventListener('pointerup', end);
-    this.el.addEventListener('pointercancel', end);
+    this.el.addEventListener('pointerup', () => {
+      if (start && !start.moved) this.onTap?.(start.face);
+      start = null;
+    });
+    this.el.addEventListener('pointercancel', () => (start = null));
   }
 }

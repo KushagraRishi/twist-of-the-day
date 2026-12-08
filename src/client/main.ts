@@ -29,7 +29,6 @@ const key = (cls: string, html: string, label?: string) => {
   return b;
 };
 const swatch = (f: Face) => `<span class="sw" style="background:${COLOR[f]}"></span>`;
-const faceName = (f: Face) => `${swatch(f)}<b>${COLOR_NAME[f]}</b>`;
 
 // One keyboard handler at a time; each screen sets its own.
 let onKey: ((e: KeyboardEvent) => void) | null = null;
@@ -220,46 +219,54 @@ function startScreen() {
 }
 
 // ---------------------------------------------------------------- shared controls
-interface PadHandlers {
-  onTurn: (m: Move, btn: HTMLElement) => void;
-  onHover: (f: Face | null) => void;
+// Like picking a chess piece: tap a side of the cube, it lights up, and only its
+// two possible turns appear. Nothing else to choose from.
+interface Picker {
+  el: HTMLElement;
+  selected: () => Face | null;
+  select: (f: Face | null) => void;
+  /** Point at one arrow (for hints and the first lesson). */
+  demo: (m: Move | null) => void;
 }
-function controlPad({ onTurn, onHover }: PadHandlers): { el: HTMLElement; buttons: Map<string, HTMLElement> } {
-  const pad = h('div', 'pad');
-  const buttons = new Map<string, HTMLElement>();
-  for (const f of ORDER) {
-    const col = h('div', 'padcol');
-    col.style.setProperty('--c', COLOR[f]);
-    const cw = h('button', 'turn cw', ICON.cw);
-    const ccw = h('button', 'turn ccw', ICON.ccw);
-    cw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} face clockwise`);
-    ccw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} face counterclockwise`);
-    cw.onclick = () => onTurn(makeMove(f, 1), cw);
-    ccw.onclick = () => onTurn(makeMove(f, 3), ccw);
-    buttons.set(f, cw);
-    buttons.set(`${f}'`, ccw);
-    for (const b of [cw, ccw]) {
-      b.addEventListener('pointerenter', () => onHover(f));
-      b.addEventListener('pointerleave', () => onHover(null));
+function turnPicker(cv: CubeView, onTurn: (m: Move) => void): Picker {
+  const el = h('div', 'picker');
+  const msg = h('p', 'pick-msg', `${ICON.tap}<span>Tap a side of the cube</span>`);
+  const ccw = h('button', 'turn ccw', ICON.ccw);
+  const cw = h('button', 'turn cw', ICON.cw);
+  el.append(ccw, msg, cw);
+  let face: Face | null = null;
+  const select = (f: Face | null) => {
+    face = f;
+    el.classList.toggle('on', !!f);
+    cv.highlight(f);
+    if (f) {
+      el.style.setProperty('--c', COLOR[f]);
+      ccw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} side counterclockwise`);
+      cw.setAttribute('aria-label', `Turn ${COLOR_NAME[f]} side clockwise`);
     }
-    col.append(cw, ccw);
-    pad.append(col);
-  }
-  return { el: pad, buttons };
+    for (const b of [cw, ccw]) b.tabIndex = f ? 0 : -1;
+  };
+  ccw.onclick = () => face && onTurn(makeMove(face, 3));
+  cw.onclick = () => face && onTurn(makeMove(face, 1));
+  cv.onTap = (f) => {
+    select(f && f !== face ? f : null); // tap the lit side again (or empty space) to let go
+    if (f) tock(1.15);
+  };
+  select(null);
+  const demo = (m: Move | null) => {
+    for (const b of [cw, ccw]) b.classList.remove('demo');
+    if (m) (m.endsWith("'") ? ccw : cw).classList.add('demo');
+  };
+  return { el, selected: () => face, select, demo };
 }
 
 /** Keyboard: U R F D L B turn clockwise, with Shift counterclockwise. */
-function padKeys(buttons: Map<string, HTMLElement>, extra: (e: KeyboardEvent) => void) {
+function padKeys(onTurn: (m: Move) => void, extra: (e: KeyboardEvent) => void) {
   return (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const f = KEY_FACE[e.key.toLowerCase()];
     if (f) {
-      const b = buttons.get(e.shiftKey ? `${f}'` : f);
-      if (b) {
-        b.classList.add('down');
-        setTimeout(() => b.classList.remove('down'), 110);
-        b.click();
-      }
+      onTurn(makeMove(f, e.shiftKey ? 3 : 1));
       return;
     }
     extra(e);
@@ -274,7 +281,6 @@ function playScreen() {
   const cv = new CubeView(p.state);
   const net = peek(cv);
   const kip = new Kip('dizzy', 'sm');
-  let hovered: Face | null = null;
   const talk = talker(kip);
   let moves: Move[] = [];
   let hints = 0;
@@ -311,7 +317,7 @@ function playScreen() {
       timer = window.setInterval(() => (clock.textContent = formatTime(performance.now() - t0)), 250);
       kip.say('');
       kip.mood('dizzy');
-      buttons.forEach((b) => b.classList.remove('demo'));
+      picker.demo(null);
     }
     moves = simplify([...moves, m]); // R then R counts as one half turn; R then R' cancels
     paint();
@@ -327,7 +333,7 @@ function playScreen() {
     cv.highlight(m[0] as Face); // the side that spins stays bright, the rest fades
     net.turn(m);
     await cv.turn(m);
-    cv.highlight(hovered);
+    cv.highlight(picker.selected());
     net.set(cv.getState());
     if (isSolved(cv.getState()) && !finished) {
       finished = true;
@@ -354,13 +360,7 @@ function playScreen() {
     }
   };
 
-  const { el: pad, buttons } = controlPad({
-    onTurn: (m) => void turn(m),
-    onHover: (f) => {
-      hovered = f;
-      cv.highlight(f);
-    },
-  });
+  const picker = turnPicker(cv, (m) => void turn(m));
 
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
@@ -396,45 +396,33 @@ function playScreen() {
     markTaught();
     const m = r.solution[0]!;
     const f = m[0] as Face;
-    // Point at the exact key rather than saying "clockwise": on the back side that word reads backwards.
-    const ccw = m.endsWith("'");
-    const which = ccw ? 'bottom' : 'top';
+    // Do the first half for them: turn the camera to that side, pick it, and point at the arrow.
     const times = m.endsWith('2') ? ' <b>twice</b>' : '';
-    talk(`Psst… tap the ${which} ${faceName(f)} key${times}.<br><small>${r.distance} to go · hints cap you at 2★</small>`, 5000, 'think');
-    cv.highlight(f);
-    const b = buttons.get(ccw ? `${f}'` : f);
-    buttons.forEach((x) => x.classList.remove('demo'));
-    b?.classList.add('demo');
-    setTimeout(() => {
-      cv.highlight(hovered);
-      b?.classList.remove('demo');
-    }, 2700);
+    cv.show(f);
+    picker.select(f);
+    picker.demo(m);
+    talk(`Psst… tap the arrow that's wiggling${times}.<br><small>${r.distance} to go · hints cap you at 2★</small>`, 5000, 'think');
+    setTimeout(() => picker.demo(null), 2700);
   };
   tools.append(undo, reset, hintBtn);
 
-  onKey = padKeys(buttons, (e) => {
+  onKey = padKeys((m) => void turn(m), (e) => {
     if (e.key === 'Backspace' || (e.key === 'z' && !e.shiftKey)) void doUndo();
     if (e.key === '?' || e.key === 'h') hintBtn.click();
   });
 
-  wrap.append(head, stage, pad, tools);
+  wrap.append(head, stage, picker.el, tools);
   app.append(wrap);
   if (firstTime()) {
-    // One short lesson, the first time only: show that a key spins a whole side.
-    setTimeout(() => {
-      talk('Each key spins one whole <b>side</b>: the side with that color in the <b>middle</b>. Middles never move!', 6200, 'think');
-      cv.highlight('U');
-      for (const k of ['U', "U'"]) buttons.get(k)?.classList.add('demo');
-    }, 450);
+    // One short lesson, the first time only: tap a side, then an arrow.
+    setTimeout(() => talk('Tap a <b>side</b> of the cube. Then tap an arrow to spin it.', 5200, 'think'), 450);
     setTimeout(() => {
       markTaught();
-      for (const k of ['U', "U'"]) buttons.get(k)?.classList.remove('demo');
       if (moves.length || finished) return;
-      cv.highlight(hovered);
-      talk('Drag the cube to look around. The little one shows the other side.', 4800, 'dizzy');
-    }, 6800);
+      talk('Drag to look around. The little cube shows the back.', 4200, 'dizzy');
+    }, 5800);
   } else {
-    setTimeout(() => talk('Tap a key to spin that side.', 3000), 350);
+    setTimeout(() => talk('Tap a side, then an arrow.', 3000), 350);
   }
 }
 
@@ -665,11 +653,11 @@ function craftScreen() {
     cv.highlight(m[0] as Face);
     net.turn(m);
     await cv.turn(m);
-    cv.highlight(null);
+    cv.highlight(picker.selected());
     net.set(cv.getState());
     measure();
   };
-  const { el: pad, buttons } = controlPad({ onTurn: (m) => void turn(m), onHover: (f) => cv.highlight(f) });
+  const picker = turnPicker(cv, (m) => void turn(m));
   const tools = h('div', 'tools');
   const undo = key('small', `${ICON.undo}<span>Undo</span>`);
   undo.onclick = async () => {
@@ -684,7 +672,7 @@ function craftScreen() {
   const back = key('small', `${ICON.back}<span>Back</span>`);
   back.onclick = () => startScreen();
   tools.append(back, undo, post);
-  onKey = padKeys(buttons, (e) => {
+  onKey = padKeys((m) => void turn(m), (e) => {
     if (e.key === 'Backspace') undo.click();
   });
 
@@ -713,7 +701,7 @@ function craftScreen() {
 
   const stage = h('div', 'stage');
   stage.append(cv.el, net.el, kip.el);
-  wrap.append(head, stage, pad, tools);
+  wrap.append(head, stage, picker.el, tools);
   app.append(wrap);
   setTimeout(() => talk(`Scramble me in up to ${CRAFT_MAX_MOVES} turns. I'll measure how far it <i>really</i> is.`, 5200), 350);
 }

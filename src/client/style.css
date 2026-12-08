@@ -210,15 +210,21 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 .stage { position: relative; width: 100%; display: grid; place-items: center; flex: 1 1 auto; min-height: 0; }
 .play .stage .kip, .craft .stage .kip { position: absolute; left: 0; bottom: 6px; }
 
-.pad { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
-.padcol { display: grid; gap: 5px; justify-items: stretch; }
+.picker { width: 100%; height: 58px; display: flex; align-items: center; justify-content: center; gap: 30px; }
+.pick-msg { margin: 0; display: inline-flex; align-items: center; gap: 7px; font: 600 21px/1 var(--hand); color: var(--ink-2); }
+.pick-msg .ico { width: 24px; height: 24px; animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(-3px) rotate(-8deg); } }
+.picker .turn { display: none; }
+.picker.on .pick-msg { display: none; }
+.picker.on .turn { display: grid; animation: popin .16s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes popin { from { transform: scale(.6); opacity: 0; } }
 .turn {
-  height: 40px; border-radius: 12px; border: 2.5px solid var(--ink); cursor: pointer; background: var(--c); color: var(--ink);
+  width: 84px; height: 50px; border-radius: 14px; border: 2.5px solid var(--ink); cursor: pointer; background: var(--c); color: var(--ink);
   box-shadow: 0 4px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(0, 0, 0, 0.12);
   display: grid; place-items: center; transition: transform .07s, box-shadow .07s; padding: 0;
 }
 .turn:active, .turn.down { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.5); }
-.turn .ico { width: 22px; height: 22px; stroke-width: 2.6; }
+.turn .ico { width: 30px; height: 30px; stroke-width: 2.6; }
 
 .tools { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
 .tools .hint { --bg: var(--yellow); }
@@ -324,7 +330,8 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 @media (max-height: 620px) {
   .scene { --k: 0.84; }
   .scene.hero { --k: 0.58; }
-  .turn { height: 36px; }
+  .picker { height: 52px; }
+  .turn { height: 44px; }
   .masthead h1 { font-size: 29px; }
   .lede { font-size: 17px; }
   .kip { width: 78px; }
@@ -340,12 +347,10 @@ button { font: inherit; color: inherit; -webkit-appearance: none; appearance: no
 @media (max-height: 520px) {
   .scene { --k: 0.72; }
   .peek { transform: scale(.86); transform-origin: bottom right; }
-  .pad { gap: 6px; }
-  .padcol { gap: 3px; }
-  .turn { height: 34px; }
+  .picker { height: 48px; }
+  .turn { height: 40px; }
 }
 @media (max-width: 360px) {
-  .pad { gap: 5px; }
   .start .stage .kip { left: -40px; }
 }
 @media (prefers-reduced-motion: reduce) {
