@@ -6,8 +6,18 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    "lib": ["ES2022", "DOM"],
-    "types": []
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "types": [],
+    "customConditions": [
+      "browser"
+    ]
   },
-  "include": ["src/shared", "test", "src/client"]
+  "include": [
+    "src/shared",
+    "test",
+    "src/client"
+  ]
 }
