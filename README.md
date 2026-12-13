@@ -56,3 +56,7 @@ Moderators can also use the subreddit menu item "Post today's Twist" to post the
 ## Notes
 
 "Twist of the Day" is an original game. It uses no third-party trademarks, names or artwork.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
